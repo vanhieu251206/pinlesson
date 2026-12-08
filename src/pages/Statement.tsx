@@ -1,0 +1,104 @@
+import { useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Wallet } from 'lucide-react'
+import { useDB } from '@/data/store'
+import { statement } from '@/lib/billing'
+import { addMonths, fmtMonth } from '@/lib/date'
+import { invoiceText, transferNote, vietQrUrl, bankName } from '@/lib/invoice'
+import { invoicePng, shareOrDownload } from '@/lib/invoiceImage'
+import { REMIND_LABEL, creditSessions, packageAmount, reminderText } from '@/lib/insights'
+import { fmt } from '@/lib/money'
+import { Avatar, Badge, Screen, Section, Segmented, copyText, haptic, useToast } from '@/components/ui'
+import { PaymentSheet } from '@/components/PaymentSheet'
+
+/** Phiếu học phí 1 nhà / 1 tháng: dòng phát sinh, nợ cũ, đã trả, QR, ảnh phiếu, tin nhắc */
+export default function Statement() {
+  const { fid, month = '' } = useParams()
+  const db = useDB()
+  const nav = useNavigate()
+  const toast = useToast()
+  const [paying, setPaying] = useState(false)
+  const [msg, setMsg] = useState<'bill' | '0' | '1' | '2'>('bill')
+  const [busy, setBusy] = useState(false)
+  const fam = db.families.find((f) => f.id === fid)
+  if (!fam || !/^\d{4}-\d{2}$/.test(month)) return <Navigate to="/billing" replace />
+  const st = statement(db, fam, month)
+  const kidIds = new Set(db.sessions.filter((s) => s.familyId === fam.id && s.date.startsWith(month) && s.status === 'done').flatMap((s) => s.attendees.filter((a) => a.present).map((a) => a.studentId)))
+  const names = db.students.filter((s) => kidIds.has(s.id)).map((s) => s.name)
+  const set = db.settings
+  const isPkg = fam.billing === 'package'
+  const credit = isPkg ? creditSessions(db, fam) : 0
+  // gói trả trước: số cần thu = gói mới (trừ phần còn dư); theo buổi: số còn nợ
+  const ask = isPkg ? Math.max(0, packageAmount(db, fam) + st.closing) : Math.max(0, st.closing)
+  const qr = ask > 0 && set.bankBin && set.bankAcc ? vietQrUrl(set.bankBin, set.bankAcc, set.bankHolder, ask, transferNote(fam, month)) : null
+  const label = fmtMonth(month).toLowerCase()
+  const text = msg === 'bill' ? invoiceText(fam, st, set, names) : reminderText(Number(msg) as 0 | 1 | 2, fam, ask, isPkg ? `gói ${fam.packageSize || 8} buổi tiếp theo` : label)
+
+  const sendImage = async () => {
+    setBusy(true)
+    try {
+      const png = await invoicePng(fam, st, set, names, qr)
+      const r = await shareOrDownload(png, `hoc-phi-${month}.png`)
+      if (r === 'downloaded') toast('Đã lưu ảnh phiếu, gửi qua Zalo nhé')
+      if (r !== 'cancelled') haptic()
+    } catch (e) { toast((e as Error).message, 'err') } finally { setBusy(false) }
+  }
+
+  return (
+    <Screen title="Phiếu học phí" back>
+      <div className="flex items-center gap-2">
+        <button aria-label="Tháng trước" className="btn btn-ghost !min-h-10 !px-2.5" onClick={() => nav(`/billing/${fam.id}/${addMonths(month, -1)}`, { replace: true })}><ChevronLeft className="h-5 w-5" /></button>
+        <Link to={'/family/' + fam.id} className="flex flex-1 items-center justify-center gap-2">
+          <Avatar name={fam.name} size={32} />
+          <span className="text-left"><span className="block leading-tight font-semibold">{fam.name}</span><span className="block text-[13px] text-muted">{fmtMonth(month)}</span></span>
+        </Link>
+        <button aria-label="Tháng sau" className="btn btn-ghost !min-h-10 !px-2.5" onClick={() => nav(`/billing/${fam.id}/${addMonths(month, 1)}`, { replace: true })}><ChevronRight className="h-5 w-5" /></button>
+      </div>
+
+      <div className="card overflow-hidden !p-0" data-testid="statement">
+        <div className="space-y-2 p-4 text-[15px]">
+          {st.lines.map((l, i) => (
+            <div key={i} className="flex gap-3"><span className="w-11 shrink-0 text-muted tabular">{l.date.slice(8)}/{l.date.slice(5, 7)}</span><span className="flex-1">{l.label}</span><span className="tabular">{fmt(l.amount)}</span></div>
+          ))}
+          {!st.lines.length && <div className="py-3 text-center text-muted">Chưa có buổi nào được chốt trong tháng</div>}
+        </div>
+        <div className="space-y-1.5 border-t border-dashed border-black/15 bg-black/[.02] p-4 text-[15px] dark:border-white/15 dark:bg-white/[.03]">
+          <div className="flex font-semibold"><span className="flex-1">Cộng tháng này</span><span className="tabular">{fmt(st.charged)}</span></div>
+          {st.opening !== 0 && <div className="flex text-muted"><span className="flex-1">{st.opening > 0 ? 'Nợ tháng trước' : 'Đã trả trước'}</span><span className="tabular">{st.opening > 0 ? '+' : '−'}{fmt(Math.abs(st.opening))}</span></div>}
+          {st.paid > 0 && <div className="flex text-muted"><span className="flex-1">Đã nhận trong tháng</span><span className="tabular">−{fmt(st.paid)}</span></div>}
+          <div className={'flex items-baseline pt-1 text-[20px] font-bold ' + (st.closing > 0 ? 'text-red-500' : 'text-emerald-600')}>
+            <span className="flex-1 text-[16px]">{st.closing > 0 ? 'Cần thanh toán' : st.closing < 0 ? (isPkg ? 'Còn trong gói' : 'Dư sang tháng sau') : 'Đã thanh toán đủ'}</span>
+            <span data-testid="closing" className="tabular">{fmt(Math.abs(st.closing))}</span>
+          </div>
+          {isPkg && <div className="text-[13px] text-muted">Còn {credit} buổi đã đóng · gói mới {fmt(packageAmount(db, fam))}</div>}
+        </div>
+      </div>
+
+      {qr && (
+        <div className="card text-center">
+          <img src={qr} alt="Mã VietQR" className="mx-auto w-60 max-w-full rounded-xl bg-white" />
+          <div className="mt-1 text-[13px] text-muted">{bankName(set.bankBin)} · {set.bankAcc} · {set.bankHolder}</div>
+          <div className="text-[13px]">Số tiền <b>{fmt(ask)}</b> · nội dung <b>{transferNote(fam, month)}</b></div>
+        </div>
+      )}
+      {ask > 0 && !set.bankAcc && <Link to="/settings" className="card block text-center text-[14px] font-semibold text-primary">+ Thêm số tài khoản để phiếu có mã QR</Link>}
+
+      <button className="btn btn-primary w-full !min-h-14" disabled={busy} onClick={sendImage}>
+        {busy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImageDown className="h-5 w-5" />} Gửi ảnh phiếu (kèm QR)
+      </button>
+
+      <Section title="Tin nhắn cho phụ huynh">
+        <Segmented label="Loại tin" value={msg} onChange={setMsg} options={[{ v: 'bill', label: 'Phiếu' }, ...REMIND_LABEL.map((l, i) => ({ v: String(i) as '0', label: l }))]} />
+        {msg !== 'bill' && <p className="mt-2 px-1 text-[13px] text-muted"><BellRing className="mr-1 inline h-3.5 w-3.5" />Nhắn riêng, lời nhẹ trước. Chỉ dùng mức "Chốt lịch" khi đã nhắc 2 lần.</p>}
+        <div className="card mt-2">
+          <pre className="font-[inherit] text-[14px] leading-relaxed whitespace-pre-wrap" data-testid="invoice-text">{text}</pre>
+        </div>
+        <button className="btn btn-soft mt-2 w-full" onClick={() => copyText(text, toast)}><Copy className="h-4 w-4" /> Chép tin nhắn</button>
+      </Section>
+
+      <button className="btn btn-success w-full" onClick={() => setPaying(true)}><Wallet className="h-5 w-5" /> Ghi nhận phụ huynh đã trả</button>
+      {st.closing <= 0 && !isPkg && st.lines.length > 0 && <div className="text-center"><Badge tone="green">Tháng này đã thu đủ</Badge></div>}
+      <PaymentSheet fam={fam} opened={paying} onClose={() => setPaying(false)} suggest={ask} />
+    </Screen>
+  )
+}

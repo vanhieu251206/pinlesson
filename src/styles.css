@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+@import 'konsta/react/theme.css';
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-primary: #4f46e5;
+  --color-brand-red: #e5484d;
+  --color-brand-amber: #d98a0b;
+  --font-ios: 'Be Vietnam Pro', -apple-system, system-ui, sans-serif;
+  --font-material: 'Be Vietnam Pro', Roboto, system-ui, sans-serif;
+  --color-muted: rgb(60 60 67 / .62);
+}
+
+/* Nền app (dùng chung cho trang, header dính, bottom sheet) */
+:root { --bg: #f4f5f9; --card: #fff; }
+.dark { --bg: #000; --card: #1c1c1e; --color-muted: rgb(235 235 245 / .6); }
+
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
+input, select, textarea { font-size: 16px; }
+.text-muted { color: var(--color-muted); }
+
+.hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(255 255 255 / .2) 0%, transparent 55%),
+    radial-gradient(80% 90% at 0% 100%, rgb(129 140 248 / .5) 0%, transparent 60%),
+    linear-gradient(135deg, #6366f1 0%, #4f46e5 50%, #3730a3 100%);
+  box-shadow: 0 14px 34px -14px rgb(79 70 229 / .6);
+}
+.dark .hero { box-shadow: none; }
+.tabular { font-variant-numeric: tabular-nums; }
+.money::part(suffix) { display: inline-block; font-size: .6em; font-weight: 600; margin-left: .1em; transform: translateY(-.45em); opacity: .85; }
+
+@keyframes toast-in { from { transform: translateY(24px) scale(.96); opacity: 0; } }
+.toast-in { animation: toast-in .3s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes fade-up { from { transform: translateY(8px); opacity: 0; } }
+.fade-up { animation: fade-up .25s ease-out backwards; }
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(16 185 129 / .5); } 50% { box-shadow: 0 0 0 6px rgb(16 185 129 / 0); } }
+.live-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
+
+/* Thành phần dùng chung */
+.field { @apply w-full rounded-xl bg-[var(--card)] px-3.5 py-3 ring-1 ring-black/[.08] outline-none transition placeholder:text-black/30 focus:ring-2 focus:ring-primary dark:ring-white/10 dark:placeholder:text-white/30; }
+.lbl { @apply mb-1.5 block text-[13px] font-medium text-muted; }
+.chip { @apply rounded-full bg-[var(--card)] px-3.5 py-2 text-[14px] font-medium ring-1 ring-black/10 transition active:scale-95 dark:ring-white/15; }
+.chip-on { @apply bg-primary text-white ring-primary; }
+.card { @apply rounded-[20px] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgb(0_0_0/.04),0_6px_20px_-10px_rgb(0_0_0/.1)] dark:shadow-none; }
+.list { @apply divide-y divide-black/[.06] overflow-hidden rounded-[20px] bg-[var(--card)] shadow-[0_1px_2px_rgb(0_0_0/.04),0_6px_20px_-10px_rgb(0_0_0/.1)] dark:divide-white/10 dark:shadow-none; }
+.btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-[15px] font-semibold transition active:scale-[.97] disabled:opacity-40; }
+.btn-sm { @apply min-h-9 rounded-xl px-3 text-[14px]; }
+.btn-primary { @apply bg-primary text-white shadow-[0_6px_16px_-8px] shadow-primary; }
+.btn-soft { @apply bg-primary/10 text-primary; }
+.btn-ghost { @apply bg-black/[.05] dark:bg-white/10; }
+.btn-danger { @apply bg-red-500/10 text-red-600; }
+.btn-success { @apply bg-emerald-500 text-white; }
+
+/* Chế độ tối: primary sáng hơn để đủ tương phản trên nền đen */
+.dark .text-primary { color: #a5b4fc; }
+.dark .btn-soft { background: rgb(99 102 241 / .22); color: #c7d2fe; }
+.dark .chip-on { color: #fff; }
