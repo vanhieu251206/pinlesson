@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { BellRing } from 'lucide-react'
-import { type PushPrefs, type PushState, disablePush, enablePush, pushPrefs, pushState, savePushPrefs } from '@/lib/push'
+import { BellRing, Send } from 'lucide-react'
+import { type PushPrefs, type PushState, disablePush, enablePush, pushPrefs, pushState, savePushPrefs, testPush } from '@/lib/push'
 import { LEAD_OPTIONS } from '@/lib/reminders'
 import { useSync } from '@/data/sync'
 import { Choice, Field, Section, Switch, useToast } from '@/components/ui'
@@ -41,6 +41,9 @@ export function ReminderCard() {
           {state === 'on' && <>
             <Field label="Nhắc trước"><Choice value={prefs.lead} onChange={(v) => change({ ...prefs, lead: v })} options={LEAD_OPTIONS.map((m) => ({ v: m as number, label: m < 60 ? `${m} phút` : '1 tiếng' }))} /></Field>
             <Switch on={prefs.hideNames} label="Ẩn tên học sinh trên màn hình khoá" sub="Chỉ hiện giờ dạy, không hiện tên" onChange={(v) => change({ ...prefs, hideNames: v })} />
+            <button className="btn btn-soft w-full" disabled={busy} onClick={() => run(() => testPush().then((m) => toast(m, 'ok')))}>
+              <Send className="h-4 w-4" /> Gửi thử thông báo
+            </button>
           </>}
           <p className="text-[12px] text-muted">Thông báo có thể đến trễ tối đa 5 phút. Mỗi máy bật riêng.</p>
         </>}

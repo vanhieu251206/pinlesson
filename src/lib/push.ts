@@ -69,3 +69,23 @@ export async function disablePush() {
   await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
   await sub.unsubscribe().catch(() => {})
 }
+
+/** Đường dẫn thật của Edge Function nhắc buổi (tên hiển thị "remind", slug "rapid-handler") */
+export const REMIND_FN = 'rapid-handler'
+
+/** Gửi 1 thông báo thử tới máy này. Trả về lời báo dễ hiểu; lỗi thì ném Error kèm lý do của Apple/Google. */
+export async function testPush(): Promise<string> {
+  const sub = await currentSub()
+  if (!sub) throw new Error('Máy này chưa bật nhắc')
+  const { data, error } = await supabase.functions.invoke(REMIND_FN, { body: { test: true, endpoint: sub.endpoint } })
+  if (error) {
+    const ctx = (error as { context?: Response }).context
+    const msg = ctx ? await ctx.json().then((j: { error?: string }) => j.error, () => '') : ''
+    throw new Error('Chưa gửi được: ' + (msg || error.message))
+  }
+  const r = (data as { results?: { ok: boolean; code?: number; msg?: string; gone?: boolean }[] }).results?.[0]
+  if (!r) throw new Error('Chưa gửi được: server không trả kết quả')
+  if (r.ok) return 'Đã gửi. Thông báo sẽ hiện trong vài giây'
+  if (r.gone) throw new Error('Đăng ký của máy này đã hết hạn. Tắt rồi bật lại "Nhắc trên máy này"')
+  throw new Error(`Dịch vụ thông báo từ chối (${r.code ?? '?'}): ${r.msg ?? ''}`)
+}
