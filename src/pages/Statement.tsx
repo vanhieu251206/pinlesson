@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Wallet } from 'lucide-react'
 import { useDB } from '@/data/store'
-import { advanceOwed, statement } from '@/lib/billing'
-import { addMonths, fmtMonth } from '@/lib/date'
+import { advanceOwed, countText, statement } from '@/lib/billing'
+import { WD, addMonths, fmtMonth, weekday } from '@/lib/date'
 import { invoiceText, transferNote, vietQrUrl, bankName } from '@/lib/invoice'
 import { invoicePng, shareOrDownload } from '@/lib/invoiceImage'
 import { REMIND_LABEL, creditSessions, packageAmount, reminderText } from '@/lib/insights'
@@ -57,14 +57,29 @@ export default function Statement() {
       </div>
 
       <div className="card overflow-hidden !p-0" data-testid="statement">
-        <div className="space-y-2 p-4 text-[15px]">
-          {st.lines.map((l, i) => (
-            <div key={i} className="flex gap-3"><span className="w-11 shrink-0 text-muted tabular">{l.date.slice(8)}/{l.date.slice(5, 7)}</span><span className="flex-1">{l.label}</span><span className="tabular">{fmt(l.amount)}</span></div>
-          ))}
-          {!st.lines.length && <div className="py-3 text-center text-muted">{isAdv ? 'Tháng này chưa có buổi nào theo lịch' : 'Chưa có buổi nào được chốt trong tháng'}</div>}
+        <div className="flex items-center border-b border-black/[.06] px-4 py-2.5 text-[12px] font-semibold tracking-wide text-muted uppercase dark:border-white/10">
+          <span className="w-7">#</span><span className="flex-1">Buổi học</span><span>Thành tiền</span>
         </div>
+        <ol className="divide-y divide-black/[.05] dark:divide-white/[.07]">
+          {st.lines.map((l, i) => (
+            <li key={i} className="flex gap-2 px-4 py-2.5" data-testid="bill-line">
+              <span className="w-5 shrink-0 pt-0.5 text-[13px] text-muted tabular">{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] text-muted tabular">{WD[weekday(l.date)]}, {l.date.slice(8)}/{l.date.slice(5, 7)}{l.time && ` · ${l.time}`}</div>
+                <div className={'text-[15px] font-medium ' + (l.status === 'cancelled' ? 'text-muted line-through decoration-1' : '')}>{l.label}</div>
+                {(l.detail || l.note) && <div className="text-[12px] text-muted">{[l.detail, l.note].filter(Boolean).join(' · ')}</div>}
+              </div>
+              <div className="shrink-0 text-right">
+                <div className={'text-[15px] font-semibold tabular ' + (l.status === 'cancelled' && !l.amount ? 'text-muted' : '')}>{fmt(l.amount)}</div>
+                {l.status && <span className={'text-[11px] font-semibold ' + (l.status === 'done' ? 'text-emerald-600' : l.status === 'planned' ? 'text-primary' : 'text-amber-600')}>
+                  {l.status === 'done' ? '✓ Đã dạy' : l.status === 'planned' ? 'Dự kiến' : 'Nghỉ'}</span>}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {!st.lines.length && <div className="p-4 py-6 text-center text-muted">{isAdv ? 'Tháng này chưa có buổi nào theo lịch' : 'Chưa có buổi nào được chốt trong tháng'}</div>}
         <div className="space-y-1.5 border-t border-dashed border-black/15 bg-black/[.02] p-4 text-[15px] dark:border-white/15 dark:bg-white/[.03]">
-          <div className="flex font-semibold"><span className="flex-1">{isAdv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'}</span><span className="tabular">{fmt(st.charged)}</span></div>
+          <div className="flex font-semibold"><span className="flex-1">{isAdv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'}<span className="block text-[12px] font-normal text-muted">{countText(st.lines)}</span></span><span className="tabular">{fmt(st.charged)}</span></div>
           {st.opening !== 0 && <div className="flex text-muted"><span className="flex-1">{st.opening > 0 ? 'Nợ tháng trước' : isAdv ? 'Trừ tiền tháng trước thu dư' : 'Đã trả trước'}</span><span className="tabular">{st.opening > 0 ? '+' : '−'}{fmt(Math.abs(st.opening))}</span></div>}
           {st.refunds.map((r) => (
             <div key={r.sessionId} className="flex pl-3 text-[13px] text-muted" data-testid="refund"><span className="flex-1">• Nghỉ {r.date.slice(8)}/{r.date.slice(5, 7)} · {r.label}</span><span className="tabular">−{fmt(-r.amount)}</span></div>

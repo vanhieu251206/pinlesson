@@ -1,6 +1,6 @@
 import type { Family, Settings } from '@/data/types'
-import type { Statement } from '@/lib/billing'
-import { fmtMonth } from '@/lib/date'
+import { type Statement, countText } from '@/lib/billing'
+import { WD, fmtMonth, weekday } from '@/lib/date'
 import { fmt } from '@/lib/money'
 
 export const BANKS: { bin: string; name: string }[] = [
@@ -31,8 +31,12 @@ export function transferNote(fam: Family, month: string) {
 export function invoiceText(fam: Family, st: Statement, s: Settings, studentNames: string[]) {
   const L: string[] = []
   L.push(`Dạ em gửi ${fam.parentName ? fam.parentName : 'anh/chị'} học phí ${fmtMonth(st.month).toLowerCase()} của ${studentNames.join(' và ') || 'bé'} ạ:`)
-  for (const l of st.lines) L.push(`• ${l.date.slice(8, 10)}/${l.date.slice(5, 7)}: ${l.label} ${fmt(l.amount)}`)
-  L.push(`${fam.billing === 'advance' ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'}: ${fmt(st.charged)}`)
+  st.lines.forEach((l, i) => {
+    const tag = l.status === 'planned' ? ' (dự kiến)' : l.status === 'cancelled' ? ` (${l.note || 'nghỉ'})` : ''
+    L.push(`${i + 1}. ${WD[weekday(l.date)]} ${l.date.slice(8, 10)}/${l.date.slice(5, 7)}${l.time ? ' ' + l.time : ''} · ${l.detail ?? l.label}: ${fmt(l.amount)}${tag}`)
+  })
+  L.push('─────────')
+  L.push(`${fam.billing === 'advance' ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'} (${countText(st.lines) || '0 buổi'}): ${fmt(st.charged)}`)
   if (st.opening > 0) L.push(`Tháng trước còn: ${fmt(st.opening)}`)
   if (st.opening < 0) L.push(fam.billing === 'advance' ? `Trừ tiền tháng trước đã thu dư: −${fmt(-st.opening)}` : `Đã trả trước: −${fmt(-st.opening)}`)
   for (const r of st.refunds) L.push(`   (nghỉ ${r.date.slice(8, 10)}/${r.date.slice(5, 7)}: ${fmt(-r.amount)})`)

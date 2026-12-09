@@ -41,7 +41,24 @@ export function sessionCharge(s: Session): number {
   return 0
 }
 
-export interface Line { date: string; label: string; amount: number; sessionId?: string }
+export type LineStatus = 'done' | 'planned' | 'cancelled'
+/** 1 dòng trên phiếu (như 1 dòng hoá đơn). detail: giá từng bé khi học chung, vd "Minh 180k + Na 120k" */
+export interface Line { date: string; label: string; amount: number; sessionId?: string; time?: string; status?: LineStatus; detail?: string; note?: string }
+
+/** "14 buổi · 5 đã dạy · 8 dự kiến · 1 nghỉ" */
+export function countText(lines: Line[]) {
+  const n = (x: LineStatus) => lines.filter((l) => l.status === x).length
+  const parts = [n('done') && `${n('done')} đã dạy`, n('planned') && `${n('planned')} dự kiến`, n('cancelled') && `${n('cancelled')} nghỉ`].filter(Boolean)
+  const total = lines.filter((l) => l.status).length
+  return total ? `${total} buổi` + (parts.length > 1 ? ' · ' + parts.join(' · ') : '') : ''
+}
+
+const kShort = (n: number) => (n % 1000 === 0 ? n / 1000 + 'k' : n.toLocaleString('vi-VN'))
+/** Giá từng bé có mặt (chỉ ghi khi buổi có từ 2 bé) */
+function kidDetail(s: Session, nameOf: (id: string) => string, all = false) {
+  const xs = s.attendees.filter((a) => all || a.present)
+  return xs.length > 1 ? xs.map((a) => `${nameOf(a.studentId)} ${kShort(a.fee)}`).join(' + ') : undefined
+}
 
 /** Các dòng phát sinh của 1 nhà trong 1 tháng */
 export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, month: string): Line[] {
@@ -59,7 +76,7 @@ export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, m
   for (const s of ss) {
     const amt = sessionCharge(s)
     if (s.status === 'cancelled') {
-      if (amt) lines.push({ date: s.date, label: 'Phí nghỉ đột xuất', amount: amt, sessionId: s.id })
+      if (amt) lines.push({ date: s.date, time: s.start, status: 'cancelled', label: 'Phí nghỉ đột xuất', amount: amt, sessionId: s.id })
       continue
     }
     const present = s.attendees.filter((a) => a.present).map((a) => nameOf(a.studentId))
@@ -69,7 +86,7 @@ export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, m
     if (s.kind === 'extra') label += ' (học thêm)'
     if (s.kind === 'trial') label += ' (học thử)'
     if (lateAbs.length) label += ` · ${lateAbs.map((a) => nameOf(a.studentId)).join(', ')} nghỉ đột xuất`
-    lines.push({ date: s.date, label, amount: amt, sessionId: s.id })
+    lines.push({ date: s.date, time: s.start, status: 'done', label, amount: amt, sessionId: s.id, detail: kidDetail(s, nameOf) })
   }
   return lines
 }
@@ -91,25 +108,22 @@ export function advanceLines(db: BDB, fam: Family, month: string, asOf = today()
   }
   ss.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
   const nameOf = (id: string) => db.students.find((x) => x.id === id)?.name || '?'
-  const lines: Line[] = []
-  const planned = ss.filter((s) => s.status === 'planned')
-  for (const s of ss) {
-    if (s.status === 'planned') continue
-    const amt = sessionCharge(s)
-    if (s.status === 'cancelled') {
-      lines.push({ date: s.date, label: amt ? 'Nghỉ đột xuất (vẫn tính phí)' : 'Nghỉ, không tính', amount: amt, sessionId: s.id })
-      continue
+  const kinds = (x: Session) => (x.kind === 'makeup' ? ' (dạy bù)' : x.kind === 'extra' ? ' (học thêm)' : x.kind === 'trial' ? ' (học thử)' : '')
+  return ss.map((x): Line => {
+    const base = { date: x.date, time: x.start, sessionId: x.id.length > 1 ? x.id : undefined }
+    if (x.status === 'planned') {
+      return { ...base, status: 'planned', label: x.attendees.map((a) => nameOf(a.studentId)).join(' + ') + kinds(x), amount: fullFee(x), detail: kidDetail(x, nameOf, true) }
     }
-    let label = s.attendees.filter((a) => a.present).map((a) => nameOf(a.studentId)).join(' + ') || 'Vắng'
-    if (s.kind === 'makeup') label += ' (dạy bù)'
-    if (s.kind === 'extra') label += ' (học thêm)'
-    lines.push({ date: s.date, label, amount: amt, sessionId: s.id })
-  }
-  if (planned.length) {
-    lines.push({ date: planned[0].date, label: `${planned.length} buổi theo lịch (dự kiến)`, amount: planned.reduce((t, s) => t + fullFee(s), 0) })
-    lines.sort((a, b) => a.date.localeCompare(b.date))
-  }
-  return lines
+    const amt = sessionCharge(x)
+    if (x.status === 'cancelled') {
+      return { ...base, status: 'cancelled', label: x.attendees.map((a) => nameOf(a.studentId)).join(' + '), amount: amt,
+        note: amt ? 'nghỉ đột xuất, vẫn tính phí' : 'nghỉ, không tính' }
+    }
+    const present = x.attendees.filter((a) => a.present).map((a) => nameOf(a.studentId))
+    const absent = x.attendees.filter((a) => !a.present).map((a) => nameOf(a.studentId))
+    return { ...base, status: 'done', label: (present.join(' + ') || 'Vắng') + kinds(x), amount: amt, detail: kidDetail(x, nameOf),
+      note: absent.length ? `${absent.join(', ')} vắng` : undefined }
+  })
 }
 
 const linesOf = (db: BDB, fam: Family, month: string, asOf?: string) => (fam.billing === 'advance' ? advanceLines(db, fam, month, asOf) : monthLines(db, fam, month))
@@ -130,7 +144,7 @@ export function refundLines(db: BDB, fam: Family, month: string): Line[] {
   return db.sessions
     .filter((s) => s.familyId === fam.id && monthOf(s.date) === prev && s.status === 'cancelled' && fullFee(s) > sessionCharge(s))
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((s) => ({ date: s.date, label: s.cancelReason ? REASON_LABEL[s.cancelReason] : 'Nghỉ', amount: -(fullFee(s) - sessionCharge(s)), sessionId: s.id }))
+    .map((s) => ({ date: s.date, time: s.start, label: s.cancelReason ? REASON_LABEL[s.cancelReason] : 'Nghỉ', amount: -(fullFee(s) - sessionCharge(s)), sessionId: s.id }))
 }
 
 export interface Statement {

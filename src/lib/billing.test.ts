@@ -140,7 +140,9 @@ describe('thu trước đầu tháng theo lịch (T3-T5-T7, 150k/buổi)', async
 
   it('tháng 11/2026 có 12 buổi, tháng 12 có 14 buổi', () => {
     expect(db().sessions).toHaveLength(12)
-    expect(statement(db(), lan, '2026-12', '2026-12-01').lines.at(-1)!.label).toBe('14 buổi theo lịch (dự kiến)')
+    const ls = statement(db(), lan, '2026-12', '2026-12-01').lines
+    expect(ls.filter((l) => l.status === 'planned')).toHaveLength(14)
+    expect(ls[0]).toMatchObject({ date: '2026-12-01', time: '18:00', label: 'Minh', amount: 150000, status: 'planned' })
   })
   it('đầu tháng 12: dự kiến 2,1tr, trừ 150k (nghỉ báo trước) + 75k (nghỉ đột xuất thu nửa) → cần thu 1.875.000', () => {
     const st = statement(db(), lan, '2026-12', '2026-12-01')

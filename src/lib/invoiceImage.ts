@@ -1,6 +1,6 @@
 import type { Family, Settings } from '@/data/types'
-import type { Statement } from '@/lib/billing'
-import { fmtMonth } from '@/lib/date'
+import { type Statement, countText } from '@/lib/billing'
+import { WD, fmtMonth, weekday } from '@/lib/date'
 import { fmt } from '@/lib/money'
 import { bankName } from '@/lib/invoice'
 
@@ -24,7 +24,11 @@ export async function invoicePng(fam: Family, st: Statement, s: Settings, names:
   const W = 720, P = 48
   const qr = qrUrl ? await loadImg(qrUrl) : null
   const rows = st.lines.length
-  const H = 250 + rows * 46 + 190 + (qr ? 460 : 0) + 70
+  const ROW = 70 // mỗi buổi 2 dòng: ngày giờ + nội dung
+  // phần tổng: dòng cộng (+ dòng đếm buổi) · trừ/nợ tháng trước · từng buổi nghỉ · đã nhận · cần thanh toán
+  const sumH = 44 + 30 + (st.opening ? 44 : 0) + st.refunds.length * 34 + (st.paid ? 44 : 0) + 56
+  const cardH = 62 + Math.max(rows, 1) * ROW + 24 + sumH
+  const H = 170 + cardH + 30 + (qr ? 460 : 0) + 70
   const cv = document.createElement('canvas')
   cv.width = W; cv.height = H
   const c = cv.getContext('2d')!
@@ -40,20 +44,28 @@ export async function invoicePng(fam: Family, st: Statement, s: Settings, names:
 
   // thẻ trắng
   const top = 170
-  const cardH = 80 + rows * 46 + 170
   c.fillStyle = '#fff'
   c.beginPath(); c.roundRect(24, top, W - 48, cardH, 28); c.fill()
-  let y = top + 60
-  c.font = F(400, 24)
-  for (const l of st.lines) {
-    c.fillStyle = '#8a8a95'; c.fillText(`${l.date.slice(8)}/${l.date.slice(5, 7)}`, P + 8, y)
-    c.fillStyle = '#111'
-    const label = l.label.length > 30 ? l.label.slice(0, 29) + '…' : l.label
-    c.fillText(label, P + 100, y)
-    c.textAlign = 'right'; c.fillText(fmt(l.amount), W - P - 8, y); c.textAlign = 'left'
-    y += 46
-  }
-  if (!rows) { c.fillStyle = '#8a8a95'; c.fillText('Chưa có buổi nào trong tháng', P + 8, y); y += 46 }
+  let y = top + 48
+  // tiêu đề cột
+  c.font = F(600, 17); c.fillStyle = '#9a9aa5'
+  c.fillText('#', P + 8, y); c.fillText('BUỔI HỌC', P + 52, y)
+  c.textAlign = 'right'; c.fillText('THÀNH TIỀN', W - P - 8, y); c.textAlign = 'left'
+  y += 14
+  c.strokeStyle = '#eeeef3'; c.lineWidth = 2; c.beginPath(); c.moveTo(P, y); c.lineTo(W - P, y); c.stroke()
+  y += 34
+  const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
+  st.lines.forEach((l, i) => {
+    c.font = F(500, 20); c.fillStyle = '#9a9aa5'; c.fillText(String(i + 1), P + 8, y + 12)
+    const tag = l.status === 'planned' ? ' · dự kiến' : l.status === 'cancelled' ? ' · ' + (l.note || 'nghỉ') : ' · đã dạy'
+    c.font = F(400, 19); c.fillStyle = l.status === 'planned' ? '#4f46e5' : l.status === 'cancelled' ? '#c2410c' : '#0e9f6e'
+    c.fillText(`${WD[weekday(l.date)]}, ${l.date.slice(8)}/${l.date.slice(5, 7)}${l.time ? ' · ' + l.time : ''}${tag}`, P + 52, y)
+    c.font = F(500, 23); c.fillStyle = l.status === 'cancelled' ? '#8a8a95' : '#111'
+    c.fillText(cut(l.detail ?? l.label, 34), P + 52, y + 30)
+    c.font = F(600, 23); c.textAlign = 'right'; c.fillText(fmt(l.amount), W - P - 8, y + 20); c.textAlign = 'left'
+    y += ROW
+  })
+  if (!rows) { c.font = F(400, 22); c.fillStyle = '#8a8a95'; c.fillText('Chưa có buổi nào trong tháng', P + 8, y); y += ROW }
   c.strokeStyle = '#e6e6ee'; c.lineWidth = 2; c.beginPath(); c.moveTo(P, y - 18); c.lineTo(W - P, y - 18); c.stroke()
   const line = (a: string, b: string, font: string, color = '#111') => {
     c.font = font; c.fillStyle = color; c.fillText(a, P + 8, y); c.textAlign = 'right'; c.fillText(b, W - P - 8, y); c.textAlign = 'left'; y += 44
@@ -61,7 +73,9 @@ export async function invoicePng(fam: Family, st: Statement, s: Settings, names:
   y += 18
   const adv = fam.billing === 'advance'
   line(adv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này', fmt(st.charged), F(600, 24))
+  c.font = F(400, 18); c.fillStyle = '#9a9aa5'; c.fillText(countText(st.lines) || '0 buổi', P + 8, y - 16); y += 30
   if (st.opening) line(st.opening > 0 ? 'Nợ tháng trước' : adv ? `Trừ tháng trước (${st.refunds.length ? st.refunds.length + ' buổi nghỉ' : 'thu dư'})` : 'Đã trả trước', (st.opening > 0 ? '' : '−') + fmt(Math.abs(st.opening)), F(400, 24), '#55555f')
+  for (const r of st.refunds) { c.font = F(400, 19); c.fillStyle = '#8a8a95'; c.fillText(`   • Nghỉ ${WD[weekday(r.date)]} ${r.date.slice(8)}/${r.date.slice(5, 7)} · ${r.label}`, P + 8, y - 10); c.textAlign = 'right'; c.fillText('−' + fmt(-r.amount), W - P - 8, y - 10); c.textAlign = 'left'; y += 34 }
   if (st.paid) line('Đã nhận trong tháng', '−' + fmt(st.paid), F(400, 24), '#55555f')
   line(st.closing > 0 ? 'Cần thanh toán' : st.closing < 0 ? 'Dư sang tháng sau' : 'Đã thanh toán đủ', fmt(Math.abs(st.closing)), F(700, 32), st.closing > 0 ? '#e5484d' : '#0e9f6e')
 

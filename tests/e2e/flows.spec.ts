@@ -70,7 +70,7 @@ test('thu trước đầu tháng (mặc định): phiếu hiện học phí dự
   await page.getByRole('button', { name: WD[new Date().getDay()], exact: true }).click()
   await page.getByRole('button', { name: 'Lưu lịch' }).click()
   await page.getByRole('button', { name: /Phiếu học phí/ }).click()
-  await expect(page.getByTestId('statement')).toContainText('buổi theo lịch (dự kiến)')
+  await expect(page.getByTestId('statement')).toContainText('dự kiến')
   await expect(page.getByTestId('statement')).toContainText('Học phí dự kiến tháng này')
   await expect(page.getByTestId('invoice-text')).toContainText('Học phí dự kiến tháng này')
 })
