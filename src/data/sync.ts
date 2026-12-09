@@ -42,13 +42,16 @@ async function syncOnce() {
   if (!navigator.onLine) return set({ status: 'offline' })
   set({ status: 'syncing', error: undefined })
   try {
-    const { data: remote, error } = await supabase.from('pinlesson_db').select('data, updated_at').eq('user_id', uid).maybeSingle()
+    // chỉ hỏi "lần sửa cuối lúc nào" (vài chục byte); cần kéo về mới tải toàn bộ dữ liệu → đỡ tốn egress
+    const { data: remote, error } = await supabase.from('pinlesson_db').select('updated_at').eq('user_id', uid).maybeSingle()
     if (error) throw error
     const d = decide(getMeta(), remote, uid, hasData(getDB()))
     if (d === 'pull' || d === 'pull-backup') {
+      const { data: full, error: e1 } = await supabase.from('pinlesson_db').select('data, updated_at').eq('user_id', uid).single()
+      if (e1) throw e1
       if (d === 'pull-backup') localStorage.setItem(BACKUP, JSON.stringify(getDB()))
-      applyRemote(remote!.data as DB)
-      setMeta({ dirty: false, syncedAt: remote!.updated_at, syncUser: uid })
+      applyRemote(full.data as DB)
+      setMeta({ dirty: false, syncedAt: full.updated_at, syncUser: uid })
     } else if (d === 'push') {
       const editedAt = getMeta().editedAt
       const { data: row, error: e2 } = await supabase.from('pinlesson_db')
