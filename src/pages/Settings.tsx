@@ -1,7 +1,7 @@
-import { Download, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import type { Settings as S } from '@/data/types'
 import { update, useDB } from '@/data/store'
-import { exportJSON, seedDemo } from '@/data/actions'
+import { seedDemo } from '@/data/actions'
 import { BANKS } from '@/lib/invoice'
 import { SyncCard } from '@/components/SyncCard'
 import { InstallCard } from '@/components/InstallCard'
@@ -49,16 +49,12 @@ export default function Settings() {
 
       <SyncCard />
 
-      <Section title="Dữ liệu">
-        <div className="card grid gap-2">
-          <p className="text-[13px] text-muted">Buổi học và khoản thu cũ hơn 6 tháng được tự xoá cho gọn. Số tiền còn nợ và buổi nợ dạy bù vẫn được giữ.</p>
-          <button className="btn btn-soft" onClick={exportJSON}><Download className="h-4 w-4" /> Tải về toàn bộ dữ liệu</button>
-          {import.meta.env.DEV && <button className="btn btn-ghost" onClick={async () => {
-            if (db.families.length && !(await confirm({ title: 'Thay bằng dữ liệu mẫu?', text: 'Dữ liệu hiện tại sẽ bị xoá.', ok: 'Tạo dữ liệu mẫu', danger: true }))) return
-            seedDemo(); toast('Đã tạo dữ liệu mẫu')
-          }}><Sparkles className="h-4 w-4" /> Tạo dữ liệu mẫu (chỉ bản dev)</button>}
-        </div>
-      </Section>
+      {import.meta.env.DEV && (
+        <button className="btn btn-ghost w-full" onClick={async () => {
+          if (db.families.length && !(await confirm({ title: 'Thay bằng dữ liệu mẫu?', text: 'Dữ liệu hiện tại sẽ bị xoá.', ok: 'Tạo dữ liệu mẫu', danger: true }))) return
+          seedDemo(); toast('Đã tạo dữ liệu mẫu')
+        }}><Sparkles className="h-4 w-4" /> Tạo dữ liệu mẫu (chỉ bản dev)</button>
+      )}
       <p className="pb-4 text-center text-[12px] text-muted">Pinlesson 1.0 · <a href={import.meta.env.BASE_URL + 'privacy.html'} className="underline">Chính sách quyền riêng tư</a></p>
     </Screen>
   )

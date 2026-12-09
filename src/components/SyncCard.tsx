@@ -87,8 +87,9 @@ export function SyncCard() {
         </div>
         {s.status === 'error' && s.error && <p className="text-[13px] text-red-600 dark:text-red-400">{s.error}</p>}
         <p className="text-[13px] text-muted">Dữ liệu tự lưu lên mây sau mỗi lần sửa. Đăng nhập cùng tài khoản trên máy khác là có đủ dữ liệu.</p>
-        <div className="grid grid-cols-2 gap-2">
-          <button className="btn btn-soft" disabled={busy} onClick={() => run(syncNow)}><RefreshCw className="h-4 w-4" /> Đồng bộ ngay</button>
+        {/* app tự đồng bộ; chỉ cần nút khi lỗi hoặc mất mạng */}
+        <div className={'grid gap-2 ' + (s.status === 'error' || s.status === 'offline' ? 'grid-cols-2' : '')}>
+          {(s.status === 'error' || s.status === 'offline') && <button className="btn btn-soft" disabled={busy} onClick={() => run(syncNow)}><RefreshCw className="h-4 w-4" /> Thử lại</button>}
           <button className="btn btn-ghost" disabled={busy} onClick={async () => {
             if (await confirm({ title: 'Đăng xuất?', text: 'Dữ liệu đã lưu trên mây, đăng nhập lại là có đủ. Máy này sẽ được xoá dữ liệu để người khác dùng máy không thấy.', ok: 'Đăng xuất' })) run(signOut)
           }}><LogOut className="h-4 w-4" /> Đăng xuất</button>
