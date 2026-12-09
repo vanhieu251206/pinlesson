@@ -4,6 +4,7 @@ import type { DB } from '@/data/types'
 import { applyRemote, getDB, getMeta, onLocalEdit, resetLocal, setMeta } from '@/data/store'
 import { consumeOAuthRedirect, isConfigured, supabase } from '@/lib/supabase'
 import { decide } from '@/lib/syncLogic'
+import { track } from '@/lib/track'
 
 /**
  * Đồng bộ toàn bộ dữ liệu lên Supabase (bảng pinlesson_db, 1 dòng/tài khoản).
@@ -67,7 +68,7 @@ function onSession(s: Session | null) {
   if (s?.user) {
     const changed = s.user.id !== state.userId
     set({ ready: true, email: s.user.email, userId: s.user.id, status: state.status === 'off' ? 'syncing' : state.status })
-    if (changed) syncNow()
+    if (changed) { syncNow(); track('login', 'ever') }
   } else set({ ready: true, status: 'off', email: undefined, userId: undefined })
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Cloud, LogOut, RefreshCw } from 'lucide-react'
+import { ChartColumn, ChevronRight, Cloud, LogOut, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { signIn, signOut, signUp, syncNow, useSync } from '@/data/sync'
-import { inAppBrowser, isConfigured, signInWithGoogle, takeOAuthError } from '@/lib/supabase'
+import { inAppBrowser, isConfigured, signInWithGoogle, supabase, takeOAuthError } from '@/lib/supabase'
 import { Badge, Field, Section, useConfirm, useToast } from '@/components/ui'
 
 const hm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '')
@@ -60,6 +61,11 @@ export function SyncCard() {
   const toast = useToast()
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
+  const [admin, setAdmin] = useState(false)
+  useEffect(() => {
+    if (!s.userId) return
+    supabase.rpc('is_admin').then(({ data }) => setAdmin(data === true), () => {})
+  }, [s.userId])
   if (!isConfigured || !s.userId) return null
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -87,6 +93,8 @@ export function SyncCard() {
             if (await confirm({ title: 'Đăng xuất?', text: 'Dữ liệu đã lưu trên mây, đăng nhập lại là có đủ. Máy này sẽ được xoá dữ liệu để người khác dùng máy không thấy.', ok: 'Đăng xuất' })) run(signOut)
           }}><LogOut className="h-4 w-4" /> Đăng xuất</button>
         </div>
+        {admin && <Link to="/admin" className="flex items-center gap-2 rounded-xl bg-primary/[.07] p-3 text-[15px] font-semibold text-primary">
+          <ChartColumn className="h-5 w-5" /><span className="flex-1">Quản trị · số liệu người dùng</span><ChevronRight className="h-4 w-4" /></Link>}
       </div>
     </Section>
   )

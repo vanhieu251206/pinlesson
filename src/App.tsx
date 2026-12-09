@@ -16,6 +16,8 @@ import Statement from '@/pages/Statement'
 import Settings from '@/pages/Settings'
 import Stats from '@/pages/Stats'
 import Report from '@/pages/Report'
+import Admin from '@/pages/Admin'
+import { trackOpen } from '@/lib/track'
 
 const isApple = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
 
@@ -88,6 +90,7 @@ function Shell() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/report/:sid/:month" element={<Report />} />
+        <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Tabbar />
@@ -96,6 +99,7 @@ function Shell() {
 }
 
 startSync()
+trackOpen()
 
 export default function App() {
   useSystemDark()

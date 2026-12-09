@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { CalendarCheck, LoaderCircle, QrCode, UsersRound } from 'lucide-react'
 import { useSync } from '@/data/sync'
 import { isConfigured } from '@/lib/supabase'
 import { LoginForm } from '@/components/SyncCard'
+import { track } from '@/lib/track'
 
 /** Bỏ qua màn đăng nhập khi chạy E2E (Playwright), trừ khi URL có ?gate để chụp/kiểm tra màn này */
 const skipGate = () => !isConfigured || (navigator.webdriver && !location.search.includes('gate'))
@@ -24,6 +25,7 @@ const POINTS = [
 ]
 
 function Welcome() {
+  useEffect(() => track('gate'), [])
   const base = import.meta.env.BASE_URL
   return (
     <div className="h-full overflow-y-auto bg-[var(--bg)]" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
