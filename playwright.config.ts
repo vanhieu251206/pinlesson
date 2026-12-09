@@ -7,6 +7,8 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
+  // chạy tuần tự: dev server Vite dùng chung, chạy song song hay chập chờn (test lỗi ngẫu nhiên)
+  workers: 1,
   use: {
     baseURL: `http://localhost:${PORT}/`,
     locale: 'vi-VN',
