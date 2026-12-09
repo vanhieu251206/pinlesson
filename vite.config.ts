@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { type Plugin, defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -6,11 +6,35 @@ import { fileURLToPath } from 'node:url'
 
 const base = process.env.BASE_PATH || '/'
 
-export default defineConfig({
+/** Content-Security-Policy dạng <meta> (GitHub Pages không cho đặt header). Chỉ chèn khi build: bản dev cần script inline cho HMR. */
+function csp(supabaseUrl: string): Plugin {
+  const sb = supabaseUrl ? new URL(supabaseUrl).origin : ''
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://img.vietqr.io",
+    "font-src 'self' data:",
+    `connect-src 'self' https://img.vietqr.io ${sb} ${sb.replace('https://', 'wss://')}`.trim(),
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ')
+  return {
+    name: 'csp-meta',
+    apply: 'build',
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' }],
+  }
+}
+
+export default defineConfig(({ mode }) => ({
   base,
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5180 },
   plugins: [
+    csp(loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL || process.env.VITE_SUPABASE_URL || ''),
     react(),
     tailwindcss(),
     VitePWA({
@@ -37,4 +61,4 @@ export default defineConfig({
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: 'index.html' },
     }),
   ],
-})
+}))

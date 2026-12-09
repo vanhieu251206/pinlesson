@@ -62,5 +62,6 @@ describe('số liệu nghiên cứu (đã bỏ thông tin nhận diện)', () =>
   it('trung vị và CSV', () => {
     expect(median([3, 1, 2])).toBe(2)
     expect(toCSV([{ a: 'x,y', b: 1 }])).toBe('﻿a,b\n"x,y",1')
+    expect(toCSV([{ a: '=HYPERLINK("x")', b: -5 }])).toBe('﻿a,b\n"\'=HYPERLINK(""x"")",-5')
   })
 })

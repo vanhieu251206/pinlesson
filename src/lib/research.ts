@@ -146,6 +146,10 @@ export function research(raw: RRaw, todayISO = new Date().toISOString().slice(0,
 export function toCSV(rows: Record<string, string | number>[]) {
   if (!rows.length) return ''
   const head = Object.keys(rows[0])
-  const esc = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
+  const esc = (v: string | number) => {
+    // ô chữ bắt đầu bằng = + - @ thì Excel chạy như công thức → thêm ' phía trước (số âm vẫn giữ nguyên)
+    const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v)
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
   return '﻿' + [head.join(','), ...rows.map((r) => head.map((h) => esc(r[h] ?? '')).join(','))].join('\n')
 }

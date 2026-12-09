@@ -86,26 +86,6 @@ export function startSync() {
 
 /* ---------------- Tài khoản ---------------- */
 
-const viErr = (m: string) =>
-  /invalid login/i.test(m) ? 'Sai email hoặc mật khẩu'
-    : /not confirmed/i.test(m) ? 'Email chưa xác nhận. Mở hộp thư, bấm link xác nhận rồi đăng nhập lại'
-      : /already registered/i.test(m) ? 'Email này đã có tài khoản, hãy đăng nhập'
-        : /rate limit|too many/i.test(m) ? 'Thử quá nhiều lần, đợi ít phút rồi thử lại'
-          : /at least 6/i.test(m) ? 'Mật khẩu cần ít nhất 6 ký tự'
-            : m
-
-export async function signIn(email: string, password: string) {
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) throw new Error(viErr(error.message))
-}
-
-/** Tạo tài khoản. Trả về true nếu cần xác nhận email trước khi đăng nhập. */
-export async function signUp(email: string, password: string) {
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })
-  if (error) throw new Error(viErr(error.message))
-  return !data.session
-}
-
 /** Đăng xuất: lưu nốt lên mây rồi xoá dữ liệu trên máy. Chưa lưu được thì không cho đăng xuất (tránh mất dữ liệu). */
 export async function signOut() {
   await syncNow()
