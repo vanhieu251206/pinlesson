@@ -334,3 +334,26 @@ test('lớp nhóm: 3 nhà học chung giờ → 1 ô "Lớp 3 bé" trên lịch,
     .filter((s: { date: string; status: string }) => s.date === new Date().toLocaleDateString('en-CA') && s.status === 'done').length)
   expect(done).toBe(3)
 })
+
+test('logo mới: iPhone đã cài từ trước thấy hướng dẫn cài lại 1 lần, mới cài thì không', async ({ browser }) => {
+  const iphone = async (old: boolean) => {
+    const ctx = await browser.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', viewport: { width: 390, height: 844 } })
+    await ctx.addInitScript((old) => {
+      Object.defineProperty(navigator, 'standalone', { get: () => true })
+      if (old && !sessionStorage.getItem('seeded')) { localStorage.setItem('pinlesson.device', 'abc'); sessionStorage.setItem('seeded', '1') }
+    }, old)
+    return ctx.newPage()
+  }
+  const p = await iphone(true)
+  await p.goto('/')
+  await expect(p.getByTestId('logo-notice')).toBeVisible()
+  await p.getByRole('button', { name: 'Đã hiểu' }).click()
+  await p.reload()
+  await expect(p.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(p.getByTestId('logo-notice')).toHaveCount(0)
+
+  const fresh = await iphone(false)
+  await fresh.goto('/')
+  await expect(fresh.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(fresh.getByTestId('logo-notice')).toHaveCount(0)
+})

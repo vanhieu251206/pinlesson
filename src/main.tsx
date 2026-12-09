@@ -1,3 +1,5 @@
+// phải nạp đầu tiên: xem kho lưu trữ có dữ liệu cũ không, trước khi app ghi gì vào
+import '@/lib/logoNotice'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'

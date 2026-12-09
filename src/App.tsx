@@ -20,6 +20,7 @@ import Stats from '@/pages/Stats'
 import Report from '@/pages/Report'
 import Admin from '@/pages/Admin'
 import { trackOpen } from '@/lib/track'
+import { LogoNotice } from '@/components/LogoNotice'
 
 const isApple = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
 
@@ -120,6 +121,8 @@ function Shell() {
   useEnsureSessions()
   useOpenFromPush()
   return (
+    <>
+    <LogoNotice />
     <div className="h-full overflow-y-auto bg-[var(--bg)] sm:pl-20 lg:pl-60">
       <Routes>
         <Route path="/" element={<Today />} />
@@ -138,6 +141,7 @@ function Shell() {
       </Routes>
       <Nav />
     </div>
+    </>
   )
 }
 
