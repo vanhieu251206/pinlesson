@@ -12,6 +12,7 @@ import { byTime } from '@/lib/schedule'
 import { fmt, short } from '@/lib/money'
 import { Avatar, Badge, Empty, LinkBtn, Money, Screen, Section, haptic, useToast } from '@/components/ui'
 import { AddSessionSheet, SessionRow, isLive } from '@/components/SessionRow'
+import { InstallCard } from '@/components/InstallCard'
 import { SessionSheet } from '@/components/SessionSheet'
 
 const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối' }
@@ -219,6 +220,8 @@ export default function Today() {
           <div className="space-y-2">{upcoming.map((s) => <SessionRow key={s.id} s={s} onOpen={setOpen} showDate={fmtDay(s.date)} />)}</div>
         </Section>
       )}
+
+      <InstallCard compact />
 
       <SessionSheet id={open} onClose={() => setOpen(null)} />
       <AddSessionSheet opened={adding} onClose={() => setAdding(false)} onCreated={setOpen} />

@@ -57,3 +57,20 @@ input, select, textarea { font-size: 16px; }
 .dark .text-primary { color: #a5b4fc; }
 .dark .btn-soft { background: rgb(99 102 241 / .22); color: #c7d2fe; }
 .dark .chip-on { color: #fff; }
+
+/* ---------- Thích ứng thiết bị ---------- */
+/* thông báo nằm trên tab bar ở điện thoại; màn rộng không có tab bar thì sát đáy */
+.toast-stack { bottom: calc(max(env(safe-area-inset-bottom), 8px) + 76px); }
+@media (min-width: 640px) { .toast-stack { bottom: 24px; } }
+
+/* dùng chuột: có hiệu ứng rê chuột, nút gọn hơn (ngón tay giữ 48px) */
+@media (hover: hover) and (pointer: fine) {
+  .btn { min-height: 2.5rem; }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-soft:hover { background: rgb(79 70 229 / .16); }
+  .btn-ghost:hover { background: rgb(0 0 0 / .08); }
+  .dark .btn-ghost:hover { background: rgb(255 255 255 / .14); }
+  .list > button:hover, .list > a:hover, button.card:hover { background: rgb(0 0 0 / .025); }
+  .dark .list > button:hover, .dark .list > a:hover { background: rgb(255 255 255 / .04); }
+  .chip:hover { box-shadow: inset 0 0 0 1px rgb(79 70 229 / .35); }
+}

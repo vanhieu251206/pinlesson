@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Receipt } from 'lucide-react'
 import { useDB } from '@/data/store'
 import { monthSummary, monthsOwing, statement } from '@/lib/billing'
@@ -11,6 +11,7 @@ import { Avatar, Badge, Empty, LinkBtn, Money, Screen, Section } from '@/compone
 export default function Billing() {
   const db = useDB()
   const nav = useNavigate()
+  const { fid } = useParams()
   const t = today()
   const [month, setMonth] = useState(monthOf(t))
   const sum = monthSummary(db, month)
@@ -22,7 +23,7 @@ export default function Billing() {
   const pct = sum.earned ? Math.min(100, Math.round((Math.min(sum.collected, sum.earned) / sum.earned) * 100)) : 0
 
   const Row = ({ r }: { r: typeof rows[number] }) => (
-    <button onClick={() => nav(`/billing/${r.f.id}/${month}`)} className="flex w-full items-center gap-3 p-3.5 text-left active:bg-black/[.03]">
+    <button onClick={() => nav(`/billing/${r.f.id}/${month}`)} aria-current={fid === r.f.id || undefined} className={'flex w-full items-center gap-3 p-3.5 text-left active:bg-black/[.03] ' + (fid === r.f.id ? '!bg-primary/[.07]' : '')}>
       <Avatar name={r.f.name} size={40} />
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">{r.f.name}</span>

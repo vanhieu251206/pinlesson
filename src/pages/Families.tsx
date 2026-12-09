@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { ChevronRight, MapPin, Plus, UsersRound } from 'lucide-react'
 import { useDB } from '@/data/store'
 import { balance, makeupOwed } from '@/lib/billing'
@@ -10,6 +10,7 @@ import { Avatar, Empty, Screen } from '@/components/ui'
 export default function Families() {
   const db = useDB()
   const nav = useNavigate()
+  const { fid } = useParams()
   const [showArchived, setShowArchived] = useState(false)
   const list = db.families.filter((f) => !!f.archived === showArchived)
   const archivedCount = db.families.filter((f) => f.archived).length
@@ -24,7 +25,7 @@ export default function Families() {
           const bal = balance(db, f)
           const mk = makeupOwed(db, f.id)
           return (
-            <button key={f.id} onClick={() => nav('/family/' + f.id)} className="flex w-full items-center gap-3 p-3.5 text-left active:bg-black/[.03]">
+            <button key={f.id} onClick={() => nav('/family/' + f.id)} aria-current={fid === f.id || undefined} className={'flex w-full items-center gap-3 p-3.5 text-left active:bg-black/[.03] ' + (fid === f.id ? '!bg-primary/[.07]' : '')}>
               <Avatar name={f.name} size={44} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-[16px] font-semibold">{f.name}{f.lat != null && <MapPin className="h-3.5 w-3.5 text-primary" />}</span>

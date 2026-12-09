@@ -67,6 +67,22 @@ export default function Admin() {
         </Section>
       </div>
 
+      <Section title="Loại thiết bị (30 ngày)">
+        <div className="card space-y-2.5" data-testid="platforms">
+          {s.platforms.map((p) => {
+            const sum = s.platforms.reduce((t, x) => t + x.value, 0)
+            return (
+              <div key={p.label} className="flex items-center gap-3 text-[14px]">
+                <span className="w-28 shrink-0">{p.label}</span>
+                <div className="h-4 flex-1"><div className="h-4 rounded-r bg-primary" style={{ width: `${(p.value / sum) * 100}%`, minWidth: p.value ? 3 : 0 }} /></div>
+                <span className="w-20 shrink-0 text-right tabular"><b>{Math.round((p.value / sum) * 100)}%</b> <span className="text-muted">· {p.value}</span></span>
+              </div>
+            )
+          })}
+          {!s.platforms.length && <div className="text-center text-muted">Chưa có dữ liệu</div>}
+        </div>
+      </Section>
+
       <div className="grid gap-4 md:grid-cols-2">
         <Section title="Thiết bị mở app mỗi ngày"><div className="card"><Columns data={s.opens} unit="thiết bị" /></div></Section>
         <Section title="Tài khoản mới mỗi ngày"><div className="card"><Columns data={s.signups} unit="tài khoản" /></div></Section>
@@ -127,7 +143,7 @@ function UserRow({ u }: { u: AUser }) {
     <div className="flex items-center gap-3 p-3.5">
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{u.email}</div>
-        <div className="text-[12px] text-muted">Tạo {new Date(u.created_at).toLocaleDateString('vi-VN')} · {u.provider === 'google' ? 'Google' : 'Email'}{u.src ? ` · từ ${u.src}` : ''} · hoạt động {ago(lastActive(u))}</div>
+        <div className="text-[12px] text-muted">Tạo {new Date(u.created_at).toLocaleDateString('vi-VN')} · {u.provider === 'google' ? 'Google' : 'Email'}{u.platform ? ` · ${({ ios: 'iPhone', android: 'Android', desktop: 'Máy tính' } as Record<string, string>)[u.platform] ?? u.platform}` : ''}{u.src ? ` · từ ${u.src}` : ''} · hoạt động {ago(lastActive(u))}</div>
       </div>
       <div className="shrink-0 text-right text-[12px] text-muted tabular">
         <div>{u.families} nhà · {u.students} bé</div>
@@ -145,7 +161,7 @@ function demo(): Raw {
   const events: Raw['events'] = []
   for (let i = 0; i < 30; i++) {
     const o = Math.max(0, Math.round(4 + 10 * Math.sin(i / 4) ** 2 + (i > 20 ? 8 : 0)))
-    events.push({ day: ymd(day(29 - i)), name: 'open', src: i % 3 ? 'threads' : '', devices: o }, { day: ymd(day(29 - i)), name: 'gate', src: 'threads', devices: Math.round(o * 0.6) })
+    events.push({ day: ymd(day(29 - i)), name: 'open', src: i % 3 ? 'threads' : '', platform: ['android', 'ios', 'android', 'desktop'][i % 4], devices: o }, { day: ymd(day(29 - i)), name: 'gate', src: 'threads', devices: Math.round(o * 0.6) })
   }
   events.push({ day: ymd(day(2)), name: 'installed', src: 'threads', devices: 7 })
   const names = ['thu.ha', 'minhanh.gs', 'tuan.math', 'lan.tutor', 'quang.ly', 'mai.eng', 'hoang.it', 'ngoc.van']

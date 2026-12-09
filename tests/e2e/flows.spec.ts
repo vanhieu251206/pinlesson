@@ -219,3 +219,19 @@ test('chưa đăng nhập: chỉ thấy màn chào, không vào được app', a
   await page.getByRole('button', { name: 'Dùng email và mật khẩu' }).click()
   await expect(page.getByLabel('Email')).toBeVisible()
 })
+
+test('màn rộng: menu cạnh trái, danh sách + chi tiết cạnh nhau, hộp thoại giữa màn hình', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Dùng thử với dữ liệu mẫu' }).click()
+  await page.getByRole('button', { name: 'Học sinh', exact: true }).click()
+  await expect(page.getByText('Chọn một nhà học sinh')).toBeVisible()
+  await page.getByRole('button', { name: /Nhà chị Lan/ }).first().click()
+  await expect(page.getByTestId('split-detail').getByRole('heading', { name: 'Nhà chị Lan' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Học sinh' })).toBeVisible() // danh sách vẫn còn bên trái
+  await page.getByRole('button', { name: 'Lịch', exact: true }).click()
+  await page.getByTestId('cal-event').first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+})

@@ -5,6 +5,8 @@ import { CalendarDays, House, Receipt, Settings as Cog, UsersRound } from 'lucid
 import { ensureSessions } from '@/data/store'
 import { startSync } from '@/data/sync'
 import { AuthGate } from '@/components/Welcome'
+import { Split } from '@/components/Split'
+import { markPlatform } from '@/lib/device'
 import { DialogProvider, ToastProvider } from '@/components/ui'
 import Today from '@/pages/Today'
 import Schedule from '@/pages/Schedule'
@@ -52,52 +54,82 @@ const TABS: { path: string; label: string; icon: ReactNode; match: (p: string) =
   { path: '/settings', label: 'Cài đặt', icon: <Cog />, match: (p) => p.startsWith('/settings') },
 ]
 
-function Tabbar() {
+/**
+ * Điều hướng theo độ rộng màn hình (Material 3 window size classes):
+ * điện thoại: tab dưới đáy · máy tính bảng: thanh dọc (rail) · máy tính ≥ 1024px: menu cạnh trái có chữ
+ */
+function Nav() {
   const { pathname } = useLocation()
   const nav = useNavigate()
+  const base = import.meta.env.BASE_URL
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[.07] bg-white/95 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/90"
-      style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}>
-      <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-2">
+    <>
+      <nav aria-label="Điều hướng" className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[.07] bg-white/95 backdrop-blur-xl sm:hidden dark:border-white/10 dark:bg-neutral-950/90"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}>
+        <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-2">
+          {TABS.map((t) => {
+            const on = t.match(pathname)
+            return (
+              <button key={t.path} onClick={() => nav(t.path)} aria-current={on ? 'page' : undefined}
+                className={'flex flex-col items-center gap-0.5 text-[11px] ' + (on ? 'font-semibold text-primary' : 'text-black/55 dark:text-white/55')}>
+                <span className={'flex h-8 w-14 items-center justify-center rounded-full [&>svg]:h-[22px] [&>svg]:w-[22px] ' + (on ? 'bg-primary/12' : '')}>{t.icon}</span>
+                {t.label}
+              </button>
+            )
+          })}
+        </div>
+      </nav>
+      <nav aria-label="Điều hướng" className="fixed inset-y-0 left-0 z-30 hidden w-20 flex-col items-center gap-2 border-r border-black/[.07] bg-[var(--card)] pt-5 sm:flex lg:w-60 lg:items-stretch lg:px-3 dark:border-white/10"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 20px)' }}>
+        <div className="mb-4 flex items-center gap-2.5 lg:px-2">
+          <img src={base + 'icon-192.png'} alt="" className="h-9 w-9 rounded-[10px]" />
+          <span className="hidden text-[18px] font-bold lg:inline">Pinlesson</span>
+        </div>
         {TABS.map((t) => {
           const on = t.match(pathname)
           return (
-            <button key={t.path} onClick={() => nav(t.path)} aria-current={on ? 'page' : undefined}
-              className={'flex flex-col items-center gap-0.5 text-[11px] ' + (on ? 'font-semibold text-primary' : 'text-black/55 dark:text-white/55')}>
-              <span className={'flex h-8 w-14 items-center justify-center rounded-full [&>svg]:h-[22px] [&>svg]:w-[22px] ' + (on ? 'bg-primary/12' : '')}>{t.icon}</span>
+            <button key={t.path} onClick={() => nav(t.path)} aria-current={on ? 'page' : undefined} title={t.label}
+              className={'group flex flex-col items-center gap-1 text-[12px] lg:flex-row lg:gap-3 lg:rounded-full lg:px-4 lg:py-2.5 lg:text-[15px] '
+                + (on ? 'font-semibold text-primary lg:bg-primary/10' : 'text-black/60 hover:text-black lg:hover:bg-black/[.04] dark:text-white/60 dark:hover:text-white lg:dark:hover:bg-white/[.06]')}>
+              <span className={'flex h-8 w-14 items-center justify-center rounded-full transition [&>svg]:h-[22px] [&>svg]:w-[22px] lg:h-auto lg:w-auto '
+                + (on ? 'bg-primary/12 lg:bg-transparent' : 'group-hover:bg-black/[.05] lg:group-hover:bg-transparent dark:group-hover:bg-white/10')}>{t.icon}</span>
               {t.label}
             </button>
           )
         })}
-      </div>
-    </nav>
+      </nav>
+    </>
   )
 }
+
+const families = <Families />
+const billing = <Billing />
 
 function Shell() {
   useEnsureSessions()
   return (
-    <div className="h-full overflow-y-auto bg-[var(--bg)]">
+    <div className="h-full overflow-y-auto bg-[var(--bg)] sm:pl-20 lg:pl-60">
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/schedule" element={<Schedule />} />
-        <Route path="/families" element={<Families />} />
+        <Route path="/families" element={<Split list={families} empty="Chọn một nhà học sinh" />} />
         <Route path="/family/new" element={<FamilyForm />} />
-        <Route path="/family/:fid" element={<FamilyPage />} />
+        <Route path="/family/:fid" element={<Split list={families} detail={<FamilyPage />} empty="" />} />
         <Route path="/family/:fid/edit" element={<FamilyForm />} />
-        <Route path="/billing" element={<Billing />} />
-        <Route path="/billing/:fid/:month" element={<Statement />} />
+        <Route path="/billing" element={<Split list={billing} empty="Chọn một nhà để xem phiếu học phí" />} />
+        <Route path="/billing/:fid/:month" element={<Split list={billing} detail={<Statement />} empty="" />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/report/:sid/:month" element={<Report />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <Tabbar />
+      <Nav />
     </div>
   )
 }
 
+markPlatform()
 startSync()
 trackOpen()
 

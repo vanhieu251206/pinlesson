@@ -2,9 +2,9 @@
 
 export interface AUser {
   id: string; email: string; created_at: string; last_sign_in_at: string | null; provider: string
-  updated_at: string | null; families: number; students: number; done: number; payments: number; src: string | null
+  updated_at: string | null; families: number; students: number; done: number; payments: number; src: string | null; platform?: string | null
 }
-export interface AEvent { day: string; name: 'open' | 'gate' | 'login' | 'installed'; src: string; devices: number }
+export interface AEvent { day: string; name: 'open' | 'gate' | 'login' | 'installed'; src: string; platform?: string; devices: number }
 export interface Raw { users: AUser[]; events: AEvent[] }
 
 const DAY = 86400000
@@ -52,6 +52,12 @@ export function summarize(raw: Raw, now = new Date()) {
   for (const u of users30) { const k = u.src || '(trực tiếp)'; const v = srcs.get(k) ?? { opens: 0, users: 0 }; v.users++; srcs.set(k, v) }
   const sources = [...srcs.entries()].map(([src, v]) => ({ src, ...v })).sort((a, b) => b.users - a.users || b.opens - a.opens)
 
-  return { total, new7, dau, wau, act, retention: old.length ? { kept, of: old.length } : null, funnel, opens, signups, sources, users,
+  // loại thiết bị (30 ngày, theo lượt mở app)
+  const PL: Record<string, string> = { ios: 'iPhone / iPad', android: 'Android', desktop: 'Máy tính', '': 'Chưa rõ' }
+  const pl = new Map<string, number>()
+  for (const e of ev30) if (e.name === 'open') pl.set(e.platform ?? '', (pl.get(e.platform ?? '') ?? 0) + e.devices)
+  const platforms = [...pl.entries()].map(([k, v]) => ({ label: PL[k] ?? k, value: v })).sort((a, b) => b.value - a.value)
+
+  return { platforms, total, new7, dau, wau, act, retention: old.length ? { kept, of: old.length } : null, funnel, opens, signups, sources, users,
     installed: raw.events.filter((e) => e.name === 'installed').reduce((s, e) => s + e.devices, 0) }
 }

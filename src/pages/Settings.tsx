@@ -4,6 +4,7 @@ import { update, useDB } from '@/data/store'
 import { exportJSON, seedDemo } from '@/data/actions'
 import { BANKS } from '@/lib/invoice'
 import { SyncCard } from '@/components/SyncCard'
+import { InstallCard } from '@/components/InstallCard'
 import { Choice, Field, Screen, Section, Switch, useConfirm, useToast } from '@/components/ui'
 
 export default function Settings() {
@@ -16,6 +17,7 @@ export default function Settings() {
 
   return (
     <Screen title="Cài đặt">
+      <InstallCard />
       <Section title="Tài khoản nhận học phí (để tạo mã VietQR)">
         <div className="card space-y-3">
           <Field label="Tên gia sư"><input className="field" value={s.tutorName} onChange={(e) => set({ tutorName: e.target.value })} placeholder="Cô Hà" /></Field>

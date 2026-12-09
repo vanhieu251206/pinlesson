@@ -1,4 +1,5 @@
 import { isConfigured, supabase } from '@/lib/supabase'
+import { platform } from '@/lib/device'
 
 /**
  * Đếm sự kiện ẩn danh cho dashboard quản trị: chỉ gửi tên sự kiện, nguồn (?src=) và một mã ngẫu nhiên của trình duyệt.
@@ -33,7 +34,10 @@ export function track(name: EventName, once: 'day' | 'ever' = 'day') {
     if (sent[name] === key) return
     sent[name] = key
     localStorage.setItem(SENT, JSON.stringify(sent))
-    supabase.from('events').insert({ device: device(), name, src: source() }).then(() => {}, () => {})
+    const row = { device: device(), name, src: source() }
+    // có cột platform (sau khi chạy supabase/platform.sql) thì ghi kèm; chưa có thì ghi như cũ
+    supabase.from('events').insert({ ...row, platform: platform() })
+      .then(({ error }) => { if (error) return supabase.from('events').insert(row) }).then(() => {}, () => {})
   } catch { /* đếm hỏng không được làm hỏng app */ }
 }
 

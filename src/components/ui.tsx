@@ -9,10 +9,14 @@ import { moneyInput, parseMoney } from '@/lib/money'
 export const haptic = (ms = 12) => { try { navigator.vibrate?.(ms) } catch { /* không hỗ trợ */ } }
 
 /* ---------------- Khung trang ---------------- */
+/** true khi trang đang nằm trong khung chi tiết của chế độ chia 2 khung (màn rộng) */
+export const InSplit = createContext(false)
+
 /** Tiêu đề lớn; khi cuộn xuống thanh tiêu đề thu gọn + có viền */
 export function Screen({ title, sub, back, right, children, wide }: { title: ReactNode; sub?: ReactNode; back?: string | true; right?: ReactNode; children: ReactNode; wide?: boolean }) {
   const goBack = useGoBack()
   const nav = useNavigate()
+  if (useContext(InSplit)) back = undefined
   const sentinel = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
   useEffect(() => {
@@ -23,7 +27,7 @@ export function Screen({ title, sub, back, right, children, wide }: { title: Rea
     return () => io.disconnect()
   }, [])
   return (
-    <div className={'mx-auto min-h-full w-full pb-32 ' + (wide ? 'max-w-6xl' : 'max-w-xl')}>
+    <div className={'mx-auto min-h-full w-full pb-32 sm:pb-12 ' + (wide ? 'max-w-6xl' : 'max-w-xl lg:max-w-2xl')}>
       <div ref={sentinel} className="h-px" />
       <header className={'sticky top-0 z-20 flex items-center gap-1 px-4 pb-2 transition-colors '
         + (stuck ? 'bg-[var(--bg)]/85 shadow-[0_1px_0_rgb(0_0_0/.06)] backdrop-blur-xl dark:shadow-[0_1px_0_rgb(255_255_255/.08)]' : '')}
@@ -206,6 +210,9 @@ export function Sheet({ opened, onClose, title, children }: { opened: boolean; o
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [opened, onClose])
+  // màn rộng (máy tính bảng ngang, máy tính): hộp thoại giữa màn hình thay cho bảng trượt từ dưới lên
+  const wide = useMinWidth(640)
+  if (wide) return <CenterDialog opened={opened} show={show} onClose={onClose} title={title}>{last.current}</CenterDialog>
   return (
     <KSheet opened={opened} onBackdropClick={onClose} className="pb-safe mx-auto max-w-xl !rounded-t-[28px] !bg-[var(--bg)]">
       <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-black/15 dark:bg-white/20" />
@@ -220,6 +227,42 @@ export function Sheet({ opened, onClose, title, children }: { opened: boolean; o
         {show && last.current}
       </div>
     </KSheet>
+  )
+}
+
+function CenterDialog({ opened, show, onClose, title, children }: { opened: boolean; show: boolean; onClose: () => void; title?: ReactNode; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const back = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!opened) return
+    back.current = document.activeElement as HTMLElement
+    const el = panel.current
+    const first = el?.querySelector<HTMLElement>('input, select, textarea, button:not([aria-label="Đóng"])')
+    ;(first ?? el)?.focus({ preventScroll: true })
+    // giữ phím Tab trong hộp thoại
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !el) return
+      const f = [...el.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent)
+      if (!f.length) return
+      const a = f[0], z = f[f.length - 1]
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus() } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus() }
+    }
+    addEventListener('keydown', onTab)
+    return () => { removeEventListener('keydown', onTab); back.current?.focus?.({ preventScroll: true }) }
+  }, [opened])
+  if (!show && !opened) return null
+  return (
+    <div className={'fixed inset-0 z-50 flex items-center justify-center p-6 transition-opacity duration-200 ' + (opened ? 'opacity-100' : 'pointer-events-none opacity-0')}>
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div ref={panel} role="dialog" aria-modal="true" tabIndex={-1} inert={!opened}
+        className={'relative flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-[28px] bg-[var(--bg)] shadow-2xl outline-none transition duration-200 ' + (opened ? 'scale-100' : 'scale-95')}>
+        <div className="flex items-center px-5 pt-4 pb-1">
+          <div className="flex-1 text-[18px] font-semibold">{title}</div>
+          <button aria-label="Đóng" onClick={onClose} className="rounded-full bg-black/[.06] p-1.5 hover:bg-black/10 dark:bg-white/10"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-6">{children}</div>
+      </div>
+    </div>
   )
 }
 
@@ -239,7 +282,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 z-[100] flex flex-col items-center gap-2 px-4" style={{ bottom: 'calc(max(env(safe-area-inset-bottom), 8px) + 76px)' }}>
+      <div className="toast-stack pointer-events-none fixed inset-x-0 z-[100] flex flex-col items-center gap-2 px-4">
         {items.map((t) => (
           <div key={t.id} role="status"
             className="toast-in pointer-events-auto flex w-full max-w-md items-center gap-2.5 rounded-2xl bg-neutral-900/95 py-3 pr-2 pl-4 text-[15px] font-medium text-white shadow-xl backdrop-blur-xl dark:bg-neutral-800/95">
