@@ -20,11 +20,17 @@ export function Screen({ title, sub, back, right, children, wide }: { title: Rea
   const sentinel = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
   useEffect(() => {
-    const el = sentinel.current
-    if (!el) return
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting))
-    io.observe(el)
-    return () => io.disconnect()
+    // tìm khung đang cuộn (trang chính hoặc 1 khung trong chế độ chia đôi)
+    let box = sentinel.current?.parentElement ?? null
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+    const target: HTMLElement | Window = box ?? window
+    const top = () => (box ? box.scrollTop : scrollY)
+    // có độ trễ (thu nhỏ khi > 56px, phóng lại khi < 8px): tiêu đề co lại làm trang ngắn đi,
+    // nếu chỉ dùng 1 ngưỡng thì ở trang vừa đủ dài tiêu đề sẽ giật qua lại liên tục
+    const on = () => setStuck((st) => (st ? top() > 8 : top() > 56))
+    on()
+    target.addEventListener('scroll', on, { passive: true })
+    return () => target.removeEventListener('scroll', on)
   }, [])
   return (
     <div className={'mx-auto min-h-full w-full pb-32 sm:pb-12 ' + (wide ? 'max-w-6xl' : 'max-w-xl lg:max-w-2xl')}>
