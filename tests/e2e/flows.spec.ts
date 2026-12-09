@@ -235,3 +235,16 @@ test('màn rộng: menu cạnh trái, danh sách + chi tiết cạnh nhau, hộp
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
 })
+
+test('lịch cố định: chọn nhanh 3-5-7 → tạo 3 khung cùng giờ', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Thêm học sinh' }).click()
+  await page.getByLabel('Xưng hô phụ huynh').fill('chị Hoa')
+  await page.getByLabel('Tên bé 1').fill('Bin')
+  await page.getByLabel('Học phí/buổi của Bin').fill('150k')
+  await page.getByRole('button', { name: 'Thêm nhà học sinh' }).click()
+  await page.getByRole('button', { name: '+ Đặt lịch dạy hằng tuần' }).click()
+  await page.getByRole('button', { name: '3-5-7' }).click()
+  await page.getByRole('button', { name: 'Lưu lịch 3 buổi/tuần' }).click()
+  for (const d of ['Thứ 3', 'Thứ 5', 'Thứ 7']) await expect(page.getByText(new RegExp(`^${d} · 18:00`))).toBeVisible()
+})

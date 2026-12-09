@@ -6,6 +6,11 @@ import { WD_LONG, addMinutes, fmtDur, today } from '@/lib/date'
 import { Choice, Field, MoneyInput, Sheet, useToast } from '@/components/ui'
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0]
+const dayLabel = (d: number) => WD_LONG[d].replace('Thứ ', 'T').replace('Chủ nhật', 'CN')
+/** Lịch hay gặp: chạm 1 lần chọn cả bộ */
+const PRESETS: { label: string; days: number[] }[] = [
+  { label: '2-4-6', days: [1, 3, 5] }, { label: '3-5-7', days: [2, 4, 6] }, { label: 'T7 + CN', days: [6, 0] }, { label: 'T2 → T6', days: [1, 2, 3, 4, 5] },
+]
 
 /** Thêm / sửa khung lịch cố định. 1 khung có thể gồm nhiều bé (học chung) */
 export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: Slot; opened: boolean; onClose: () => void }) {
@@ -17,7 +22,11 @@ export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: 
     members: kids.length === 1 ? [{ studentId: kids[0].id, fee: kids[0].fee }] : [],
   }
   const [s, setS] = useState<Slot>(init)
-  useEffect(() => { if (opened) setS(init()) }, [opened]) // eslint-disable-line react-hooks/exhaustive-deps
+  // thêm mới: chọn được nhiều thứ cùng giờ (mỗi thứ thành 1 khung); sửa: 1 khung = 1 thứ
+  const [days, setDays] = useState<number[]>([])
+  useEffect(() => { if (opened) { setS(init()); setDays([]) } }, [opened]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleDay = (d: number) => setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]))
+  const same = (a: number[], b: number[]) => a.length === b.length && a.every((d) => b.includes(d))
   const set = (p: Partial<Slot>) => setS((x) => ({ ...x, ...p }))
   const mem = (id: string) => s.members.find((m) => m.studentId === id)
   const toggle = (id: string) => {
@@ -27,21 +36,44 @@ export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: 
   const setFee = (id: string, fee: number) => set({ members: s.members.map((m): SlotMember => (m.studentId === id ? { ...m, fee } : m)) })
 
   const save = () => {
+    const list = slot ? [s.weekday] : [...days].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
+    if (!list.length) return toast('Chọn ít nhất 1 thứ trong tuần', 'err')
     if (!s.members.length) return toast('Chọn bé học trong khung giờ này', 'err')
-    const clash = db.slots.find((x) => x.id !== s.id && !x.until && x.weekday === s.weekday &&
+    const clash = db.slots.find((x) => x.id !== s.id && !x.until && list.includes(x.weekday) &&
       x.start < addMinutes(s.start, s.minutes) && s.start < addMinutes(x.start, x.minutes))
-    if (clash) toast(`Lưu ý: trùng giờ với ${db.families.find((f) => f.id === clash.familyId)?.name} (${clash.start})`, 'err')
-    saveSlot(s)
-    toast(slot ? 'Đã đổi lịch, các buổi sắp tới đã cập nhật' : 'Đã thêm lịch cố định')
+    if (clash) toast(`Lưu ý: trùng giờ với ${db.families.find((f) => f.id === clash.familyId)?.name} (${dayLabel(clash.weekday)} ${clash.start})`, 'err')
+    if (slot) saveSlot(s)
+    else for (const d of list) saveSlot({ ...s, id: newId(), weekday: d, members: s.members.map((m) => ({ ...m })) })
+    toast(slot ? 'Đã đổi lịch, các buổi sắp tới đã cập nhật' : `Đã thêm lịch ${list.map(dayLabel).join(', ')} lúc ${s.start}`)
     onClose()
   }
 
   return (
     <Sheet opened={opened} onClose={onClose} title={slot ? 'Sửa lịch cố định' : 'Thêm lịch cố định'}>
       <div className="space-y-4">
-        <Field label="Thứ">
-          <Choice value={s.weekday} onChange={(v) => set({ weekday: v })} options={ORDER.map((d) => ({ v: d, label: WD_LONG[d].replace('Thứ ', 'T').replace('Chủ nhật', 'CN') }))} />
-        </Field>
+        {slot ? (
+          <Field label="Thứ">
+            <Choice value={s.weekday} onChange={(v) => set({ weekday: v })} options={ORDER.map((d) => ({ v: d, label: dayLabel(d) }))} />
+          </Field>
+        ) : (
+          <Field label="Thứ (chọn được nhiều ngày cùng giờ)">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-2">
+                {ORDER.map((d) => {
+                  const on = days.includes(d)
+                  return <button key={d} type="button" aria-pressed={on} onClick={() => toggleDay(d)} className={'chip min-w-12 ' + (on ? 'chip-on' : '')}>{dayLabel(d)}</button>
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+                <span className="text-muted">Chọn nhanh:</span>
+                {PRESETS.map((p) => (
+                  <button key={p.label} type="button" onClick={() => setDays(same(days, p.days) ? [] : p.days)}
+                    className={'rounded-full px-2.5 py-1 font-semibold ' + (same(days, p.days) ? 'bg-primary text-white' : 'bg-primary/10 text-primary')}>{p.label}</button>
+                ))}
+              </div>
+            </div>
+          </Field>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Giờ bắt đầu"><input type="time" className="field" value={s.start} onChange={(e) => set({ start: e.target.value })} /></Field>
           <Field label="Áp dụng từ ngày"><input type="date" className="field" value={s.from} onChange={(e) => set({ from: e.target.value })} /></Field>
@@ -69,7 +101,7 @@ export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: 
           2 bé <b>học nối tiếp</b> (17h bé lớn, 18h bé nhỏ): tạo 2 khung riêng.
         </p>}
         {slot && <p className="text-[13px] text-muted">Đổi lịch / đổi giá chỉ áp cho các buổi chưa dạy. Buổi đã dạy giữ nguyên giá cũ.</p>}
-        <button className="btn btn-primary w-full" onClick={save}>Lưu lịch</button>
+        <button className="btn btn-primary w-full" onClick={save}>{!slot && days.length > 1 ? `Lưu lịch ${days.length} buổi/tuần` : 'Lưu lịch'}</button>
       </div>
     </Sheet>
   )
