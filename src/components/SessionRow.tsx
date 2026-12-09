@@ -24,6 +24,7 @@ export function SessionRow({ s, onOpen, showDate, quick = true }: { s: Session; 
     const n = db.students.find((x) => x.id === a.studentId)?.name || '?'
     return s.status === 'done' && !a.present ? `${n} vắng` : n
   }).join(' + ')
+  const kidNames = s.attendees.map((a) => db.students.find((x) => x.id === a.studentId)?.name).filter(Boolean).join(' + ')
   const live = isLive(s)
   const canQuick = quick && s.status === 'planned' && s.date <= today()
   const amt = sessionCharge(s)
@@ -33,12 +34,12 @@ export function SessionRow({ s, onOpen, showDate, quick = true }: { s: Session; 
     e.stopPropagation()
     haptic(18)
     const undo = quickDone([s.id])
-    toast(`Đã ghi buổi ${fam?.name} · ${fmt(sessionCharge({ ...s, status: 'done', attendees: s.attendees.map((a) => ({ ...a, present: true })) }))}`, 'ok', undo)
+    toast(`Đã ghi buổi ${kidNames || fam?.name} · ${fmt(sessionCharge({ ...s, status: 'done', attendees: s.attendees.map((a) => ({ ...a, present: true })) }))}`, 'ok', undo)
   }
 
   return (
     <div className={'card relative flex items-center gap-3 !p-0 transition ' + (s.status === 'cancelled' ? 'opacity-70' : '')}>
-      <button onClick={() => onOpen(s.id)} data-testid="session-row" aria-label={`${fam?.name} ${s.start}`}
+      <button onClick={() => onOpen(s.id)} data-testid="session-row" aria-label={`${kidNames} · ${fam?.name} ${s.start}`}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-[20px] py-3 pl-3 text-left active:bg-black/[.03] dark:active:bg-white/5">
         <span className="w-1 self-stretch rounded-full" style={{ background: c }} />
         <span className="w-[52px] shrink-0 whitespace-nowrap tabular">
@@ -47,10 +48,10 @@ export function SessionRow({ s, onOpen, showDate, quick = true }: { s: Session; 
           <span className="block text-[12px] text-muted">{addMinutes(s.start, s.minutes)}</span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className={'block truncate text-[16px] font-semibold ' + (s.status === 'cancelled' ? 'line-through decoration-1' : '')}>{fam?.name}</span>
+          <span className={'block truncate text-[16px] font-semibold ' + (s.status === 'cancelled' ? 'line-through decoration-1' : '')}>{names || fam?.name}</span>
           <span className="flex items-center gap-1.5 truncate text-[13px] text-muted">
             {live && <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-500" />}
-            <span className="truncate">{live ? 'Đang dạy · ' : ''}{names}</span>
+            <span className="truncate">{live ? 'Đang dạy · ' : ''}{fam?.name}</span>
           </span>
           {(s.kind !== 'regular' || s.status !== 'planned') && (
             <span className="mt-1 flex flex-wrap gap-1">

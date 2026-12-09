@@ -54,7 +54,9 @@ export function TimeGrid({ days, onOpen, onCreate }: { days: string[]; onOpen: (
     el.scrollTop = Math.max(0, ((firstMin - from * 60) / 60 - 0.75) * H)
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = (id: string) => db.families.find((f) => f.id === id)?.name || ''
-  const kids = (s: Session) => s.attendees.map((a) => db.students.find((x) => x.id === a.studentId)?.name).join(' + ')
+  const kids = (s: Session) => s.attendees.map((a) => db.students.find((x) => x.id === a.studentId)?.name).filter(Boolean).join(' + ')
+  /** tên chính trên lịch: học sinh; chưa gắn học sinh thì dùng tên gia đình */
+  const title = (s: Session) => kids(s) || nameOf(s.familyId)
   const nowMin = now.getHours() * 60 + now.getMinutes()
 
   return (
@@ -97,7 +99,7 @@ export function TimeGrid({ days, onOpen, onCreate }: { days: string[]; onOpen: (
                 const h = Math.max(22, (s.minutes / 60) * H - 2)
                 const live = isLive(s, now)
                 return (
-                  <button key={s.id} onClick={() => onOpen(s.id)} data-testid="cal-event" aria-label={`${nameOf(s.familyId)} ${s.start}`}
+                  <button key={s.id} onClick={() => onOpen(s.id)} data-testid="cal-event" aria-label={`${title(s)} · ${nameOf(s.familyId)} ${s.start}`}
                     className={'absolute overflow-hidden rounded-lg px-1.5 py-1 text-left text-[12px] leading-tight transition hover:brightness-95 active:scale-[.98] '
                       + (s.status === 'cancelled' ? 'opacity-55 ' : '') + (live ? 'ring-2 ring-emerald-500 ' : '')}
                     style={{
@@ -108,10 +110,10 @@ export function TimeGrid({ days, onOpen, onCreate }: { days: string[]; onOpen: (
                       backgroundImage: s.status === 'cancelled' ? 'repeating-linear-gradient(135deg, transparent 0 6px, rgb(127 127 127 / .18) 6px 8px)' : undefined,
                     }}>
                     <span className={'flex items-center gap-1 truncate font-semibold ' + (s.status === 'cancelled' ? 'line-through' : '')}>
-                      {s.status === 'done' && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}{nameOf(s.familyId)}
+                      {s.status === 'done' && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}{title(s)}
                     </span>
                     {h > 34 && <span className="block truncate opacity-80">{s.start}–{addMinutes(s.start, s.minutes)}</span>}
-                    {h > 52 && <span className="block truncate opacity-80">{kids(s)}{s.status === 'cancelled' ? ' · nghỉ' : ''}</span>}
+                    {h > 52 && <span className="block truncate opacity-80">{nameOf(s.familyId)}{s.status === 'cancelled' ? ' · nghỉ' : ''}</span>}
                   </button>
                 )
               })}
@@ -138,6 +140,7 @@ export function MonthGrid({ month, onPickDay, onOpen }: { month: string; onPickD
   const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i))
   const rows = cells[35].slice(0, 7) === month ? 6 : 5
   const nameOf = (id: string) => db.families.find((f) => f.id === id)?.name || ''
+  const title = (s: Session) => s.attendees.map((a) => db.students.find((x) => x.id === a.studentId)?.name).filter(Boolean).join(' + ') || nameOf(s.familyId).replace(/^Nhà /, '')
   return (
     <div className="card overflow-hidden !p-0">
       <div className="grid grid-cols-7 border-b border-black/[.06] dark:border-white/10">
@@ -159,7 +162,7 @@ export function MonthGrid({ month, onPickDay, onOpen }: { month: string; onPickD
                       className={'flex w-full items-center gap-1 truncate rounded px-1 py-[1px] text-left text-[10px] md:text-[11px] ' + (s.status === 'cancelled' ? 'line-through opacity-60' : '')}
                       style={{ background: s.status === 'done' ? c : c + '24', color: s.status === 'done' ? '#fff' : undefined }}>
                       <span className="hidden tabular md:inline">{s.start}</span>
-                      <span className="truncate font-medium">{nameOf(s.familyId).replace(/^Nhà /, '')}</span>
+                      <span className="truncate font-medium">{title(s)}</span>
                     </button>
                   )
                 })}
