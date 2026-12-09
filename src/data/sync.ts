@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { DB } from '@/data/types'
 import { applyRemote, getDB, getMeta, onLocalEdit, setMeta } from '@/data/store'
-import { isConfigured, supabase } from '@/lib/supabase'
+import { consumeOAuthRedirect, isConfigured, supabase } from '@/lib/supabase'
 import { decide } from '@/lib/syncLogic'
 
 /**
@@ -75,7 +75,7 @@ let started = false
 export function startSync() {
   if (started || !isConfigured) return
   started = true
-  supabase.auth.getSession().then(({ data }) => onSession(data.session))
+  consumeOAuthRedirect().then(() => supabase.auth.getSession()).then(({ data }) => onSession(data.session))
   supabase.auth.onAuthStateChange((_e, s) => onSession(s))
   onLocalEdit(() => { clearTimeout(timer); timer = setTimeout(syncNow, 2000) })
   addEventListener('online', () => syncNow())
