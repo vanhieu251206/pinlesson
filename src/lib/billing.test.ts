@@ -117,3 +117,74 @@ describe('tự xoá dữ liệu cũ hơn 6 tháng', async () => {
   })
   it('không có gì cũ → null', () => expect(pruneOld(mk([ses({})]), '2026-06-01')).toBeNull())
 })
+
+describe('thu trước đầu tháng theo lịch (T3-T5-T7, 150k/buổi)', async () => {
+  const { dueOf } = await import('@/lib/insights')
+  const { missingSessions } = await import('@/lib/schedule')
+  const POL0 = { noticeHours: 12, lateChargePct: 50, makeupOnNotice: false }
+  const lan = fam({ billing: 'advance', policy: POL0, billDay: 5 })
+  const slots = [2, 4, 6].map((w) => ({ id: 's' + w, familyId: 'f', weekday: w, start: '18:00', minutes: 90, members: [{ studentId: 'a', fee: 150000 }], from: '2026-10-01' }))
+  const off = (_date: string, late = false): Partial<Session> => ({ status: 'cancelled', cancelReason: late ? 'parent_late' : 'parent_notice', cancelFee: late ? 75000 : 0 })
+  /** Sinh buổi theo lịch cho cả tháng, đánh dấu đã dạy, trừ các ngày nghỉ */
+  const month = (d: DB, from: string, to: string, offs: Record<string, Partial<Session>> = {}) => {
+    let n = 0
+    for (const s of missingSessions(d, from, to, () => 'x' + n++ + from)) d.sessions.push({ ...s, status: 'done', ...offs[s.date] })
+  }
+  // tháng 11: 12 buổi, nghỉ báo trước 17/11, nghỉ đột xuất 24/11 (thu 50%); đầu tháng đã thu đủ 12 × 150k = 1,8tr
+  const db = () => {
+    const d = mk([], [{ id: 'p11', familyId: 'f', amount: 1800000, date: '2026-11-02', method: 'bank' }])
+    d.families = [lan]; d.slots = slots
+    month(d, '2026-11-01', '2026-11-30', { '2026-11-17': off('2026-11-17'), '2026-11-24': off('2026-11-24', true) })
+    return d
+  }
+
+  it('tháng 11/2026 có 12 buổi, tháng 12 có 14 buổi', () => {
+    expect(db().sessions).toHaveLength(12)
+    expect(statement(db(), lan, '2026-12', '2026-12-01').lines.at(-1)!.label).toBe('14 buổi theo lịch (dự kiến)')
+  })
+  it('đầu tháng 12: dự kiến 2,1tr, trừ 150k (nghỉ báo trước) + 75k (nghỉ đột xuất thu nửa) → cần thu 1.875.000', () => {
+    const st = statement(db(), lan, '2026-12', '2026-12-01')
+    expect(st.charged).toBe(2100000)
+    expect(st.opening).toBe(-225000)
+    expect(st.refunds.map((r) => r.amount)).toEqual([-150000, -75000])
+    expect(st.closing).toBe(1875000)
+    expect(balance(db(), lan, '2026-12-01')).toBe(1875000)
+  })
+  it('nhắc thu từ ngày 1, quá ngày 5 thì nhắc gấp, đã thu thì thôi nhắc', () => {
+    expect(dueOf(db(), lan, '2026-12-01')).toMatchObject({ amount: 1875000, level: 'due' })
+    expect(dueOf(db(), lan, '2026-12-06')!.level).toBe('late')
+    const paid = db(); paid.payments.push({ id: 'p12', familyId: 'f', amount: 1875000, date: '2026-12-02', method: 'bank' })
+    expect(dueOf(paid, lan, '2026-12-03')).toBeNull()
+  })
+  it('tháng 12 nghỉ báo trước 1 buổi + học thêm 1 buổi → bù trừ ở phiếu tháng 1', () => {
+    const d = db(); d.payments.push({ id: 'p12', familyId: 'f', amount: 1875000, date: '2026-12-02', method: 'bank' })
+    month(d, '2026-12-01', '2026-12-31', { '2026-12-15': off('2026-12-15') })
+    d.sessions.push(ses({ date: '2026-12-20', kind: 'extra' }))
+    const dec = statement(d, lan, '2026-12', '2026-12-31')
+    expect(dec.charged).toBe(2100000) // 13 buổi + 1 học thêm
+    expect(dec.closing).toBe(0)
+    const jan = statement(d, lan, '2027-01', '2027-01-01')
+    expect(jan.opening).toBe(0) // −150k nghỉ, +150k học thêm
+    expect(jan.charged).toBe(1950000) // tháng 1/2027: 13 buổi
+    expect(jan.closing).toBe(1950000)
+  })
+})
+
+describe('thu trước: trả thiếu vẫn nhắc, học thêm sau khi thu thì dồn tháng sau', async () => {
+  const { dueOf } = await import('@/lib/insights')
+  const { advanceOwed } = await import('@/lib/billing')
+  const f = fam({ billing: 'advance', billDay: 5 })
+  const base = () => { const d = mk([ses({ date: '2026-12-03', status: 'planned' }), ses({ date: '2026-12-05', status: 'planned' })]); d.families = [f]; return d }
+  it('trả thiếu 100k → còn nhắc 200k', () => {
+    const d = base(); d.payments.push({ id: 'p', familyId: 'f', amount: 100000, date: '2026-12-02', method: 'cash' })
+    expect(dueOf(d, f, '2026-12-03')).toMatchObject({ amount: 200000, why: 'Phụ huynh còn trả thiếu' })
+  })
+  it('đã thu đủ rồi mới học thêm → không nhắc, phiếu ghi cộng vào tháng sau', () => {
+    const d = base(); d.payments.push({ id: 'p', familyId: 'f', amount: 300000, date: '2026-12-02', method: 'cash' })
+    d.sessions.push(ses({ date: '2026-12-10', kind: 'extra' }))
+    const st = statement(d, f, '2026-12', '2026-12-11')
+    expect(st.closing).toBe(150000)
+    expect(advanceOwed(d, f, st)).toBe(0)
+    expect(dueOf(d, f, '2026-12-11')).toBeNull()
+  })
+})

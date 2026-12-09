@@ -1,7 +1,8 @@
 /** Ngày dạng 'YYYY-MM-DD', giờ dạng 'HH:mm' (giờ địa phương). Tiền: VND số nguyên. */
 
 /** per_session: tính theo buổi, thu cuối kỳ · package: đóng trước N buổi · monthly: trọn tháng */
-export type BillingMode = 'per_session' | 'package' | 'monthly'
+/** advance = thu trước đầu tháng theo lịch, tháng sau trừ buổi nghỉ */
+export type BillingMode = 'advance' | 'per_session' | 'package' | 'monthly'
 
 /** Chính sách nghỉ của từng nhà */
 export interface CancelPolicy {

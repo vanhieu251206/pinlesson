@@ -8,7 +8,7 @@ import { pctOf, policyOutcome } from '@/lib/billing'
 
 export function newFamily(): Family {
   return {
-    id: newId(), name: '', billing: 'per_session', monthlyFee: 0,
+    id: newId(), name: '', billing: 'advance', monthlyFee: 0,
     policy: { ...getDB().settings.defaultPolicy }, createdAt: today(),
   }
 }

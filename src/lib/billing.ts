@@ -1,5 +1,6 @@
 import type { CancelPolicy, CancelReason, DB, Family, Session } from '@/data/types'
-import { at, monthOf } from '@/lib/date'
+import { addDays, addMonths, at, monthOf, today } from '@/lib/date'
+import { missingSessions } from '@/lib/schedule'
 
 /* ---------------- Chính sách nghỉ ---------------- */
 
@@ -73,12 +74,63 @@ export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, m
   return lines
 }
 
+/** DB tối thiểu để tính tiền. Có slots + families thì tính được cả buổi chưa sinh (thu trước theo lịch). */
+type BDB = Pick<DB, 'sessions' | 'students' | 'payments'> & Partial<Pick<DB, 'slots' | 'families' | 'settings'>>
+
+/**
+ * Thu trước đầu tháng: các buổi của tháng tính theo dự kiến.
+ * - Buổi chưa dạy (kể cả chưa sinh từ lịch cố định, từ hôm nay trở đi): tính đủ giá, gộp 1 dòng "dự kiến".
+ * - Buổi đã dạy: giá thật. Buổi nghỉ: theo chính sách (thường 0đ) → phần chênh tự trừ vào tháng sau.
+ */
+export function advanceLines(db: BDB, fam: Family, month: string, asOf = today()): Line[] {
+  let ss = db.sessions.filter((s) => s.familyId === fam.id && monthOf(s.date) === month)
+  if (db.slots && db.families) {
+    const from = [month + '-01', asOf].sort()[1]
+    const to = addDays(addMonths(month, 1) + '-01', -1)
+    if (from <= to) ss = ss.concat(missingSessions(db as DB, from, to, () => 'v').filter((s) => s.familyId === fam.id))
+  }
+  ss.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+  const nameOf = (id: string) => db.students.find((x) => x.id === id)?.name || '?'
+  const lines: Line[] = []
+  const planned = ss.filter((s) => s.status === 'planned')
+  for (const s of ss) {
+    if (s.status === 'planned') continue
+    const amt = sessionCharge(s)
+    if (s.status === 'cancelled') {
+      lines.push({ date: s.date, label: amt ? 'Nghỉ đột xuất (vẫn tính phí)' : 'Nghỉ, không tính', amount: amt, sessionId: s.id })
+      continue
+    }
+    let label = s.attendees.filter((a) => a.present).map((a) => nameOf(a.studentId)).join(' + ') || 'Vắng'
+    if (s.kind === 'makeup') label += ' (dạy bù)'
+    if (s.kind === 'extra') label += ' (học thêm)'
+    lines.push({ date: s.date, label, amount: amt, sessionId: s.id })
+  }
+  if (planned.length) {
+    lines.push({ date: planned[0].date, label: `${planned.length} buổi theo lịch (dự kiến)`, amount: planned.reduce((t, s) => t + fullFee(s), 0) })
+    lines.sort((a, b) => a.date.localeCompare(b.date))
+  }
+  return lines
+}
+
+const linesOf = (db: BDB, fam: Family, month: string, asOf?: string) => (fam.billing === 'advance' ? advanceLines(db, fam, month, asOf) : monthLines(db, fam, month))
+
 /** Tổng phát sinh của 1 nhà theo từng tháng (mọi tháng có dữ liệu) */
-export function chargesByMonth(db: Pick<DB, 'sessions' | 'students'>, fam: Family): Map<string, number> {
-  const months = new Set(db.sessions.filter((s) => s.familyId === fam.id && s.status !== 'planned').map((s) => monthOf(s.date)))
+export function chargesByMonth(db: BDB, fam: Family, asOf?: string): Map<string, number> {
+  const adv = fam.billing === 'advance'
+  const months = new Set(db.sessions.filter((s) => s.familyId === fam.id && (adv || s.status !== 'planned')).map((s) => monthOf(s.date)))
   const out = new Map<string, number>()
-  for (const m of months) out.set(m, monthLines(db, fam, m).reduce((t, l) => t + l.amount, 0))
+  for (const m of months) out.set(m, linesOf(db, fam, m, asOf).reduce((t, l) => t + l.amount, 0))
   return out
+}
+
+/** Thu trước: các buổi tháng trước đã thu tiền nhưng không dạy (để giải thích phần trừ trên phiếu) */
+export function refundLines(db: BDB, fam: Family, month: string): Line[] {
+  if (fam.billing !== 'advance') return []
+  const prev = addMonths(month, -1)
+  return db.sessions
+    .filter((s) => s.familyId === fam.id && monthOf(s.date) === prev && s.status === 'cancelled' && fullFee(s) > sessionCharge(s))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((s) => ({ date: s.date, label: s.cancelReason ? REASON_LABEL[s.cancelReason] : 'Nghỉ', amount: -(fullFee(s) - sessionCharge(s)), sessionId: s.id }))
 }
 
 export interface Statement {
@@ -88,31 +140,53 @@ export interface Statement {
   charged: number
   paid: number // đã trả trong tháng
   closing: number // còn phải thu (âm = trả dư, chuyển tháng sau)
+  /** Thu trước: buổi tháng trước đã thu nhưng nghỉ (số âm), đã gộp trong opening */
+  refunds: Line[]
 }
 
 /** Phiếu học phí tháng của 1 nhà: nợ cũ + phát sinh − đã trả */
-export function statement(db: Pick<DB, 'sessions' | 'students' | 'payments'>, fam: Family, month: string): Statement {
-  const byM = chargesByMonth(db, fam)
+export function statement(db: BDB, fam: Family, month: string, asOf?: string): Statement {
+  const byM = chargesByMonth(db, fam, asOf)
   let before = fam.carry || 0
   for (const [m, v] of byM) if (m < month) before += v
   const pays = db.payments.filter((p) => p.familyId === fam.id)
   const paidBefore = pays.filter((p) => monthOf(p.date) < month).reduce((t, p) => t + p.amount, 0)
   const paid = pays.filter((p) => monthOf(p.date) === month).reduce((t, p) => t + p.amount, 0)
-  const lines = monthLines(db, fam, month)
+  const lines = linesOf(db, fam, month, asOf)
   const charged = lines.reduce((t, l) => t + l.amount, 0)
   const opening = before - paidBefore
-  return { month, opening, lines, charged, paid, closing: opening + charged - paid }
+  return { month, opening, lines, charged, paid, closing: opening + charged - paid, refunds: refundLines(db, fam, month) }
+}
+
+/**
+ * Thu trước: số còn phải thu NGAY trong tháng. Buổi ngoài lịch (học thêm, dạy bù, học thử) phát sinh
+ * sau lần nhận tiền cuối thì để dồn sang phiếu tháng sau; trả thiếu thì vẫn phải thu.
+ */
+export function advanceOwed(db: BDB, fam: Family, st: Statement): number {
+  if (st.closing <= 0) return 0
+  const pays = db.payments.filter((p) => p.familyId === fam.id && monthOf(p.date) === st.month)
+  if (!pays.length) return st.closing
+  const last = pays.reduce((m, p) => (p.date > m ? p.date : m), '')
+  const added = db.sessions
+    .filter((s) => s.familyId === fam.id && monthOf(s.date) === st.month && s.kind !== 'regular' && s.date >= last)
+    .reduce((t, s) => t + sessionCharge(s), 0)
+  return Math.max(0, st.closing - added)
 }
 
 /** Số dư hiện tại (mọi thời điểm): > 0 còn nợ, < 0 trả trước */
-export function balance(db: Pick<DB, 'sessions' | 'students' | 'payments'>, fam: Family): number {
+export function balance(db: BDB, fam: Family, asOf = today()): number {
+  // thu trước: số còn phải thu tính tới hết tháng hiện tại (tháng sau chưa tới kỳ thu)
+  if (fam.billing === 'advance') {
+    const st = statement(db, fam, monthOf(asOf), asOf)
+    return st.closing - db.payments.filter((p) => p.familyId === fam.id && monthOf(p.date) > st.month).reduce((t, p) => t + p.amount, 0)
+  }
   let c = fam.carry || 0
   for (const v of chargesByMonth(db, fam).values()) c += v
   return c - db.payments.filter((p) => p.familyId === fam.id).reduce((t, p) => t + p.amount, 0)
 }
 
 /** Số tháng còn nợ (tính lùi: các tháng gần nhất mà tiền trả chưa phủ được) */
-export function monthsOwing(db: Pick<DB, 'sessions' | 'students' | 'payments'>, fam: Family): number {
+export function monthsOwing(db: BDB, fam: Family): number {
   let debt = balance(db, fam)
   if (debt <= 0) return 0
   const months = [...chargesByMonth(db, fam).entries()].sort((a, b) => b[0].localeCompare(a[0]))

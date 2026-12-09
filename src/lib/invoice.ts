@@ -32,9 +32,10 @@ export function invoiceText(fam: Family, st: Statement, s: Settings, studentName
   const L: string[] = []
   L.push(`Dạ em gửi ${fam.parentName ? fam.parentName : 'anh/chị'} học phí ${fmtMonth(st.month).toLowerCase()} của ${studentNames.join(' và ') || 'bé'} ạ:`)
   for (const l of st.lines) L.push(`• ${l.date.slice(8, 10)}/${l.date.slice(5, 7)}: ${l.label} ${fmt(l.amount)}`)
-  L.push(`Cộng tháng này: ${fmt(st.charged)}`)
+  L.push(`${fam.billing === 'advance' ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'}: ${fmt(st.charged)}`)
   if (st.opening > 0) L.push(`Tháng trước còn: ${fmt(st.opening)}`)
-  if (st.opening < 0) L.push(`Đã trả trước: −${fmt(-st.opening)}`)
+  if (st.opening < 0) L.push(fam.billing === 'advance' ? `Trừ tiền tháng trước đã thu dư: −${fmt(-st.opening)}` : `Đã trả trước: −${fmt(-st.opening)}`)
+  for (const r of st.refunds) L.push(`   (nghỉ ${r.date.slice(8, 10)}/${r.date.slice(5, 7)}: ${fmt(-r.amount)})`)
   if (st.paid) L.push(`Đã nhận trong tháng: −${fmt(st.paid)}`)
   L.push(st.closing > 0 ? `👉 Cần thanh toán: ${fmt(st.closing)}` : st.closing < 0 ? `Dư ${fmt(-st.closing)}, em trừ vào tháng sau ạ.` : 'Đã thanh toán đủ, em cảm ơn ạ!')
   if (st.closing > 0 && s.bankAcc) L.push(`STK: ${s.bankAcc} - ${bankName(s.bankBin)} - ${s.bankHolder}\nNội dung: ${transferNote(fam, st.month)}`)

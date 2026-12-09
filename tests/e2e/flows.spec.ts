@@ -20,6 +20,7 @@ test('nhà 2 bé học chung: 1 bé nghỉ đột xuất → phiếu học phí 
   await page.getByRole('button', { name: 'Thêm bé' }).click()
   await page.getByLabel('Tên bé 2').fill('Na')
   await page.getByLabel('Học phí/buổi của Na').fill('150k')
+  await page.getByRole('button', { name: /Theo buổi, thu cuối kỳ/ }).click()
   await page.getByRole('button', { name: 'Thêm nhà học sinh' }).click()
 
   await expect(page.getByRole('heading', { name: 'Nhà chị Lan' })).toBeVisible()
@@ -55,6 +56,23 @@ test('nhà 2 bé học chung: 1 bé nghỉ đột xuất → phiếu học phí 
   await page.getByRole('button', { name: 'Ghi nhận phụ huynh đã trả' }).click()
   await page.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(page.getByText('Đã thanh toán đủ').first()).toBeVisible()
+})
+
+test('thu trước đầu tháng (mặc định): phiếu hiện học phí dự kiến cả tháng theo lịch', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Thêm học sinh' }).click()
+  await page.getByLabel('Xưng hô phụ huynh').fill('chị Hoa')
+  await page.getByLabel('Tên bé 1').fill('Bin')
+  await page.getByLabel('Học phí/buổi của Bin').fill('150k')
+  await expect(page.getByRole('button', { name: /Thu trước đầu tháng/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Thêm nhà học sinh' }).click()
+  await page.getByRole('button', { name: '+ Đặt lịch dạy hằng tuần' }).click()
+  await page.getByRole('button', { name: WD[new Date().getDay()], exact: true }).click()
+  await page.getByRole('button', { name: 'Lưu lịch' }).click()
+  await page.getByRole('button', { name: /Phiếu học phí/ }).click()
+  await expect(page.getByTestId('statement')).toContainText('buổi theo lịch (dự kiến)')
+  await expect(page.getByTestId('statement')).toContainText('Học phí dự kiến tháng này')
+  await expect(page.getByTestId('invoice-text')).toContainText('Học phí dự kiến tháng này')
 })
 
 test('dữ liệu mẫu: nghỉ báo trước → nợ dạy bù → xếp buổi bù', async ({ page }) => {

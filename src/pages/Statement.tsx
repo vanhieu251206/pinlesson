@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Wallet } from 'lucide-react'
 import { useDB } from '@/data/store'
-import { statement } from '@/lib/billing'
+import { advanceOwed, statement } from '@/lib/billing'
 import { addMonths, fmtMonth } from '@/lib/date'
 import { invoiceText, transferNote, vietQrUrl, bankName } from '@/lib/invoice'
 import { invoicePng, shareOrDownload } from '@/lib/invoiceImage'
@@ -27,9 +27,10 @@ export default function Statement() {
   const names = db.students.filter((s) => kidIds.has(s.id)).map((s) => s.name)
   const set = db.settings
   const isPkg = fam.billing === 'package'
+  const isAdv = fam.billing === 'advance'
   const credit = isPkg ? creditSessions(db, fam) : 0
   // gói trả trước: số cần thu = gói mới (trừ phần còn dư); theo buổi: số còn nợ
-  const ask = isPkg ? Math.max(0, packageAmount(db, fam) + st.closing) : Math.max(0, st.closing)
+  const ask = isPkg ? Math.max(0, packageAmount(db, fam) + st.closing) : isAdv ? advanceOwed(db, fam, st) : Math.max(0, st.closing)
   const qr = ask > 0 && set.bankBin && set.bankAcc ? vietQrUrl(set.bankBin, set.bankAcc, set.bankHolder, ask, transferNote(fam, month)) : null
   const label = fmtMonth(month).toLowerCase()
   const text = msg === 'bill' ? invoiceText(fam, st, set, names) : reminderText(Number(msg) as 0 | 1 | 2, fam, ask, isPkg ? `gói ${fam.packageSize || 8} buổi tiếp theo` : label)
@@ -60,14 +61,17 @@ export default function Statement() {
           {st.lines.map((l, i) => (
             <div key={i} className="flex gap-3"><span className="w-11 shrink-0 text-muted tabular">{l.date.slice(8)}/{l.date.slice(5, 7)}</span><span className="flex-1">{l.label}</span><span className="tabular">{fmt(l.amount)}</span></div>
           ))}
-          {!st.lines.length && <div className="py-3 text-center text-muted">Chưa có buổi nào được chốt trong tháng</div>}
+          {!st.lines.length && <div className="py-3 text-center text-muted">{isAdv ? 'Tháng này chưa có buổi nào theo lịch' : 'Chưa có buổi nào được chốt trong tháng'}</div>}
         </div>
         <div className="space-y-1.5 border-t border-dashed border-black/15 bg-black/[.02] p-4 text-[15px] dark:border-white/15 dark:bg-white/[.03]">
-          <div className="flex font-semibold"><span className="flex-1">Cộng tháng này</span><span className="tabular">{fmt(st.charged)}</span></div>
-          {st.opening !== 0 && <div className="flex text-muted"><span className="flex-1">{st.opening > 0 ? 'Nợ tháng trước' : 'Đã trả trước'}</span><span className="tabular">{st.opening > 0 ? '+' : '−'}{fmt(Math.abs(st.opening))}</span></div>}
+          <div className="flex font-semibold"><span className="flex-1">{isAdv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'}</span><span className="tabular">{fmt(st.charged)}</span></div>
+          {st.opening !== 0 && <div className="flex text-muted"><span className="flex-1">{st.opening > 0 ? 'Nợ tháng trước' : isAdv ? 'Trừ tiền tháng trước thu dư' : 'Đã trả trước'}</span><span className="tabular">{st.opening > 0 ? '+' : '−'}{fmt(Math.abs(st.opening))}</span></div>}
+          {st.refunds.map((r) => (
+            <div key={r.sessionId} className="flex pl-3 text-[13px] text-muted" data-testid="refund"><span className="flex-1">• Nghỉ {r.date.slice(8)}/{r.date.slice(5, 7)} · {r.label}</span><span className="tabular">−{fmt(-r.amount)}</span></div>
+          ))}
           {st.paid > 0 && <div className="flex text-muted"><span className="flex-1">Đã nhận trong tháng</span><span className="tabular">−{fmt(st.paid)}</span></div>}
           <div className={'flex items-baseline pt-1 text-[20px] font-bold ' + (st.closing > 0 ? 'text-red-500' : 'text-emerald-600')}>
-            <span className="flex-1 text-[16px]">{st.closing > 0 ? 'Cần thanh toán' : st.closing < 0 ? (isPkg ? 'Còn trong gói' : 'Dư sang tháng sau') : 'Đã thanh toán đủ'}</span>
+            <span className="flex-1 text-[16px]">{st.closing > 0 ? (isAdv && !ask ? 'Cộng vào tháng sau' : 'Cần thanh toán') : st.closing < 0 ? (isPkg ? 'Còn trong gói' : isAdv ? 'Trừ vào tháng sau' : 'Dư sang tháng sau') : 'Đã thanh toán đủ'}</span>
             <span data-testid="closing" className="tabular">{fmt(Math.abs(st.closing))}</span>
           </div>
           {isPkg && <div className="text-[13px] text-muted">Còn {credit} buổi đã đóng · gói mới {fmt(packageAmount(db, fam))}</div>}

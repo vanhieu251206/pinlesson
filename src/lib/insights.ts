@@ -1,5 +1,5 @@
 import type { DB, Family, Student } from '@/data/types'
-import { balance, monthLines, statement } from '@/lib/billing'
+import { advanceOwed, balance, monthLines, statement } from '@/lib/billing'
 import { addMonths, fmtMonth, monthOf } from '@/lib/date'
 import { fmt } from '@/lib/money'
 
@@ -33,11 +33,12 @@ const lastDay = (month: string) => new Date(Number(month.slice(0, 4)), Number(mo
 /**
  * Nhà nào cần thu tiền hôm nay:
  * - gói trả trước: còn ≤ 1 buổi đã đóng → nhắc đóng gói mới
+ * - thu trước đầu tháng: từ ngày 1 tới ngày chốt (mặc định 5), quá hạn thì nhắc gấp
  * - theo buổi / trọn tháng: tới ngày chốt mà còn nợ, hoặc còn nợ từ tháng trước
  */
 export function dueOf(db: D, fam: Family, todayISO: string): Due | null {
-  if (fam.archived && balance(db, fam) <= 0) return null
-  const bal = balance(db, fam)
+  if (fam.archived && balance(db, fam, todayISO) <= 0) return null
+  const bal = balance(db, fam, todayISO)
   if (fam.billing === 'package') {
     const left = creditSessions(db, fam)
     if (bal > 0) return { fam, amount: bal + packageAmount(db, fam), why: `Đã dạy quá gói, đang nợ ${fmt(bal)}`, level: 'late' }
@@ -47,8 +48,18 @@ export function dueOf(db: D, fam: Family, todayISO: string): Due | null {
   if (bal <= 0) return null
   const month = monthOf(todayISO)
   const day = Number(todayISO.slice(8, 10))
+  if (fam.billing === 'advance') {
+    const st = statement(db, fam, month, todayISO)
+    // học thêm phát sinh sau khi đã thu thì dồn sang phiếu tháng sau, không nhắc
+    const owed = advanceOwed(db, fam, st)
+    if (owed <= 0) return null
+    const last = fam.billDay || 5
+    if (st.paid > 0) return { fam, amount: owed, why: 'Phụ huynh còn trả thiếu', level: day > last ? 'late' : 'due' }
+    if (day > last) return { fam, amount: owed, why: `Quá hạn thu (ngày ${last})`, level: 'late' }
+    return { fam, amount: owed, why: `Thu trước ${fmtMonth(month).toLowerCase()}, hạn ngày ${last}`, level: 'due' }
+  }
   const billDay = Math.min(fam.billDay || lastDay(month), lastDay(month))
-  const st = statement(db, fam, month)
+  const st = statement(db, fam, month, todayISO)
   // nợ từ tháng trước chưa trả hết (đã trừ tiền trả trong tháng này)
   const oldDebt = Math.max(0, st.opening - st.paid)
   if (oldDebt > 0 && day > Math.min(billDay, 10)) return { fam, amount: bal, why: `Còn nợ từ ${fmtMonth(addMonths(month, -1)).toLowerCase()}`, level: 'late' }

@@ -59,8 +59,9 @@ export async function invoicePng(fam: Family, st: Statement, s: Settings, names:
     c.font = font; c.fillStyle = color; c.fillText(a, P + 8, y); c.textAlign = 'right'; c.fillText(b, W - P - 8, y); c.textAlign = 'left'; y += 44
   }
   y += 18
-  line('Cộng tháng này', fmt(st.charged), F(600, 24))
-  if (st.opening) line(st.opening > 0 ? 'Nợ tháng trước' : 'Đã trả trước', (st.opening > 0 ? '' : '−') + fmt(Math.abs(st.opening)), F(400, 24), '#55555f')
+  const adv = fam.billing === 'advance'
+  line(adv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này', fmt(st.charged), F(600, 24))
+  if (st.opening) line(st.opening > 0 ? 'Nợ tháng trước' : adv ? `Trừ tháng trước (${st.refunds.length ? st.refunds.length + ' buổi nghỉ' : 'thu dư'})` : 'Đã trả trước', (st.opening > 0 ? '' : '−') + fmt(Math.abs(st.opening)), F(400, 24), '#55555f')
   if (st.paid) line('Đã nhận trong tháng', '−' + fmt(st.paid), F(400, 24), '#55555f')
   line(st.closing > 0 ? 'Cần thanh toán' : st.closing < 0 ? 'Dư sang tháng sau' : 'Đã thanh toán đủ', fmt(Math.abs(st.closing)), F(700, 32), st.closing > 0 ? '#e5484d' : '#0e9f6e')
 

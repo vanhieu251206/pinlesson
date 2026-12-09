@@ -14,7 +14,7 @@ import { AddSessionSheet, SessionRow } from '@/components/SessionRow'
 import { SessionSheet } from '@/components/SessionSheet'
 import { PaymentSheet } from '@/components/PaymentSheet'
 
-const BILL_LABEL = { per_session: 'Theo buổi', package: 'Gói trả trước', monthly: 'Trọn tháng' } as const
+const BILL_LABEL = { advance: 'Thu trước đầu tháng', per_session: 'Theo buổi', package: 'Gói trả trước', monthly: 'Trọn tháng' } as const
 
 export default function FamilyPage() {
   const { fid } = useParams()
@@ -65,7 +65,7 @@ export default function FamilyPage() {
         <div className="flex items-center gap-3">
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] text-muted">
-              {fam.billing === 'package' ? (bal > 0 ? 'Đã dạy quá gói, đang nợ' : 'Gói đã đóng còn') : bal > 0 ? 'Còn phải thu' : bal < 0 ? 'Phụ huynh đã trả trước' : 'Học phí'}
+              {fam.billing === 'package' ? (bal > 0 ? 'Đã dạy quá gói, đang nợ' : 'Gói đã đóng còn') : bal > 0 ? (fam.billing === 'advance' ? 'Cần thu tháng này' : 'Còn phải thu') : bal < 0 ? (fam.billing === 'advance' ? 'Thu dư, trừ vào tháng sau' : 'Phụ huynh đã trả trước') : 'Học phí'}
             </span>
             <span className={'block text-[24px] font-bold tabular ' + (bal > 0 ? 'text-red-500' : fam.billing === 'package' || bal < 0 ? 'text-emerald-600' : '')}>
               {fam.billing === 'package' && bal <= 0 ? `${credit} buổi` : bal ? fmt(Math.abs(bal)) : 'Đã thu đủ'}

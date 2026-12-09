@@ -88,6 +88,7 @@ export default function FamilyForm() {
         <div className="card space-y-3">
           <div className="grid gap-2">
             {([
+              ['advance', 'Thu trước đầu tháng', 'Đầu tháng thu đủ buổi theo lịch, tháng sau trừ buổi nghỉ'],
               ['per_session', 'Theo buổi, thu cuối kỳ', 'Dạy bao nhiêu buổi tính bấy nhiêu'],
               ['package', 'Đóng trước theo gói', 'VD đóng 8 buổi, hết gói app nhắc thu tiếp'],
               ['monthly', 'Trọn tháng', 'Giá cố định mỗi tháng'],
@@ -108,9 +109,15 @@ export default function FamilyForm() {
             </Field>
           )}
           {fam.billing !== 'package' && (
+            fam.billing === 'advance' ? (
+              <Field label="Hạn thu tiền đầu tháng" hint="Từ ngày 1 app nhắc gửi phiếu, quá hạn này thì nhắc gấp">
+                <Choice value={fam.billDay || 5} onChange={(v) => set({ billDay: v })} options={[3, 5, 7, 10].map((v) => ({ v, label: `Ngày ${v}` }))} />
+              </Field>
+            ) : (
             <Field label="Ngày chốt học phí hằng tháng" hint="Tới ngày này app nhắc bạn gửi phiếu học phí">
               <Choice value={fam.billDay || 0} onChange={(v) => set({ billDay: v || undefined })} options={[[0, 'Cuối tháng'], [1, 'Ngày 1'], [5, 'Ngày 5'], [10, 'Ngày 10'], [15, 'Ngày 15']].map(([v, l]) => ({ v: v as number, label: l }))} />
             </Field>
+            )
           )}
         </div>
       </Section>

@@ -17,7 +17,8 @@ export function pruneOld(db: DB, cutoff: string): DB | null {
   const oldS = db.sessions.filter((s) => s.date < cutoff)
   const oldP = db.payments.filter((p) => p.date < cutoff)
   if (!oldS.length && !oldP.length) return null
-  const old = { ...db, sessions: oldS, payments: oldP }
+  // không đưa lịch cố định vào: chỉ tính phần dữ liệu cũ, không sinh buổi dự kiến
+  const old = { ...db, slots: [], sessions: oldS, payments: oldP }
   const families = db.families.map((f) => {
     if (!oldS.some((s) => s.familyId === f.id) && !oldP.some((p) => p.familyId === f.id)) return f
     // balance/makeupOwed trên phần cũ đã gồm carry trước đó → thành carry mới
