@@ -46,3 +46,9 @@ begin
 end $$;
 drop trigger if exists push_limit on public.push_subscriptions;
 create trigger push_limit before insert on public.push_subscriptions for each row execute function public.push_limit();
+
+/* ---------- Quyền cho Edge Function "remind" (chạy bằng service_role) ----------
+   Project này không tự cấp quyền cho bảng mới, nên phải cấp tay. */
+grant select, insert, update, delete on public.push_subscriptions to service_role;
+grant select, insert, update, delete on public.push_log to service_role;
+grant select on public.pinlesson_db to service_role;
