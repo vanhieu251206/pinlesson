@@ -307,7 +307,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export const useToast = () => useContext(ToastCtx)
 
 /* ---------------- Hộp thoại xác nhận ---------------- */
-interface DialogOpts { title: string; text?: string; ok?: string; danger?: boolean }
+interface DialogOpts { title: string; text?: string; ok?: string; cancel?: string; danger?: boolean }
 type DialogState = DialogOpts & { resolve: (v: boolean) => void }
 const DialogCtx = createContext<(o: DialogOpts) => Promise<boolean>>(async () => false)
 
@@ -321,7 +321,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       {children}
       <Dialog opened={open} onBackdropClick={() => close(false)} title={st?.title} content={st?.text}
         buttons={<>
-          <DialogButton onClick={() => close(false)}>Huỷ</DialogButton>
+          <DialogButton onClick={() => close(false)}>{st?.cancel || 'Huỷ'}</DialogButton>
           <DialogButton strong className={st?.danger ? '!text-red-500' : ''} onClick={() => close(true)}>{st?.ok || 'Đồng ý'}</DialogButton>
         </>} />
     </DialogCtx.Provider>

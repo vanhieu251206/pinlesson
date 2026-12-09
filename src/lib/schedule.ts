@@ -56,3 +56,24 @@ export function regenerate(db: DB, familyId: string, fromDate: string, newId: ()
 
 /** Lấy buổi theo ngày, sắp theo giờ */
 export const byTime = (a: Session, b: Session) => (a.date + a.start).localeCompare(b.date + b.start)
+
+/**
+ * Gom các buổi cùng ngày, cùng giờ bắt đầu và cùng thời lượng thành 1 "lớp" để hiện chung 1 ô trên lịch
+ * (vd 5 bé từ 5 nhà học chung). Học phí vẫn tính riêng từng buổi / từng nhà. Giữ thứ tự xuất hiện.
+ */
+export function groupByTime(list: Session[]): Session[][] {
+  const m = new Map<string, Session[]>()
+  for (const s of list) {
+    const k = `${s.date}|${s.start}|${s.minutes}`
+    const g = m.get(k)
+    if (g) g.push(s); else m.set(k, [s])
+  }
+  return [...m.values()]
+}
+
+/** Trạng thái chung của cả lớp: tất cả đã dạy → done, tất cả nghỉ → cancelled, còn lại → planned */
+export function groupStatus(g: Session[]): Session['status'] {
+  if (g.every((s) => s.status === 'done')) return 'done'
+  if (g.every((s) => s.status === 'cancelled')) return 'cancelled'
+  return 'planned'
+}

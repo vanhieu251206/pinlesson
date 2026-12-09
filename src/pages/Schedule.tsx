@@ -6,6 +6,7 @@ import { byTime } from '@/lib/schedule'
 import { Screen, Segmented, useMinWidth } from '@/components/ui'
 import { AddSessionSheet, SessionRow } from '@/components/SessionRow'
 import { SessionSheet } from '@/components/SessionSheet'
+import { GroupSheet } from '@/components/GroupSheet'
 import { MonthGrid, TimeGrid } from '@/components/CalendarGrid'
 
 type View = 'day' | '3day' | 'week' | 'month' | 'list'
@@ -21,6 +22,7 @@ export default function Schedule() {
   const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_KEY) as View) || (matchMedia('(min-width: 768px)').matches ? 'week' : '3day'))
   const [anchor, setAnchor] = useState(t)
   const [open, setOpen] = useState<string | null>(null)
+  const [group, setGroup] = useState<string[] | null>(null)
   const [create, setCreate] = useState<{ date: string; start?: string } | null>(null)
   const pick = (v: View) => { setView(v); localStorage.setItem(VIEW_KEY, v) }
 
@@ -70,10 +72,10 @@ export default function Schedule() {
         </div>
       </div>
 
-      {view === 'month' && <MonthGrid month={month} onOpen={setOpen} onPickDay={(d) => { setAnchor(d); pick('day') }} />}
+      {view === 'month' && <MonthGrid month={month} onOpen={setOpen} onOpenGroup={setGroup} onPickDay={(d) => { setAnchor(d); pick('day') }} />}
       {(view === 'day' || view === '3day' || view === 'week') && (
         <>
-          <TimeGrid days={days} onOpen={setOpen} onCreate={(date, start) => setCreate({ date, start })} />
+          <TimeGrid days={days} onOpen={setOpen} onOpenGroup={setGroup} onCreate={(date, start) => setCreate({ date, start })} />
           <p className="text-center text-[12px] text-muted">Chạm vào ô trống để thêm buổi đúng giờ đó · màu đậm = đã dạy · gạch chéo = nghỉ</p>
         </>
       )}
@@ -90,6 +92,7 @@ export default function Schedule() {
       })}
 
       <SessionSheet id={open} onClose={() => setOpen(null)} />
+      <GroupSheet ids={group} onClose={() => setGroup(null)} onOpen={(id) => setTimeout(() => setOpen(id), 250)} />
       <AddSessionSheet opened={!!create} date={create?.date} start={create?.start} kind="regular" onClose={() => setCreate(null)} onCreated={setOpen} />
     </Screen>
   )

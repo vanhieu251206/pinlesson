@@ -1,7 +1,8 @@
 import type { Attendee, CancelReason, DB, Family, Payment, Session, SessionKind, Slot, Student, StudentStatus } from '@/data/types'
 import { emptyDB, ensureSessions, getDB, newId, replaceDB, restore, snapshot, update } from '@/data/store'
 import { addDays, today, weekday } from '@/lib/date'
-import { regenerate } from '@/lib/schedule'
+import { missingSessions, regenerate } from '@/lib/schedule'
+import { retentionCutoff } from '@/lib/retention'
 import { pctOf, policyOutcome } from '@/lib/billing'
 
 /* ---------------- Gia đình + học sinh ---------------- */
@@ -59,13 +60,25 @@ export function deleteFamily(id: string) {
 
 /* ---------------- Lịch cố định ---------------- */
 
-export function saveSlot(slot: Slot) {
+/**
+ * Lưu khung lịch. Ngày bắt đầu trong quá khứ thì tạo bù đủ các buổi đã qua từ ngày đó
+ * (tối đa 6 tháng, bằng thời gian app giữ dữ liệu), không chỉ 31 ngày như lúc mở app.
+ * Trả về mã các buổi đã qua còn "chưa chốt" của khung này, để hỏi chốt nhanh.
+ */
+export function saveSlot(slot: Slot): string[] {
+  const t = today()
   update((d) => {
     const i = d.slots.findIndex((s) => s.id === slot.id)
     if (i >= 0) d.slots[i] = slot; else d.slots.push(slot)
-    d.sessions = regenerate(d, slot.familyId, slot.from > today() ? slot.from : today(), newId)
+    d.sessions = regenerate(d, slot.familyId, slot.from > t ? slot.from : t, newId)
+    if (slot.from < t) {
+      const cut = retentionCutoff(t)
+      const past = missingSessions(d, slot.from > cut ? slot.from : cut, addDays(t, -1), newId).filter((s) => s.slotId === slot.id)
+      d.sessions.push(...past)
+    }
   })
   ensureSessions()
+  return getDB().sessions.filter((s) => s.slotId === slot.id && s.status === 'planned' && s.date < t).map((s) => s.id)
 }
 
 /** Kết thúc khung lịch từ hôm nay (giữ lịch sử) */

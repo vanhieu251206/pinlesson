@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { Family, Slot, SlotMember } from '@/data/types'
-import { newId, useDB } from '@/data/store'
-import { saveSlot } from '@/data/actions'
+import { getDB, newId, useDB } from '@/data/store'
+import { quickDone, saveSlot } from '@/data/actions'
 import { WD_LONG, addMinutes, fmtDur, today } from '@/lib/date'
-import { Choice, Field, MoneyInput, Sheet, useToast } from '@/components/ui'
+import { Choice, Field, MoneyInput, Sheet, useConfirm, useToast } from '@/components/ui'
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0]
 const dayLabel = (d: number) => WD_LONG[d].replace('Thứ ', 'T').replace('Chủ nhật', 'CN')
@@ -16,6 +16,7 @@ const PRESETS: { label: string; days: number[] }[] = [
 export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: Slot; opened: boolean; onClose: () => void }) {
   const db = useDB()
   const toast = useToast()
+  const confirm = useConfirm()
   const kids = db.students.filter((s) => s.familyId === fam.id && s.status === 'active')
   const init = (): Slot => slot ? structuredClone(slot) : {
     id: newId(), familyId: fam.id, weekday: 1, start: '18:00', minutes: 90, from: today(),
@@ -41,11 +42,23 @@ export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: 
     if (!s.members.length) return toast('Chọn bé học trong khung giờ này', 'err')
     const clash = db.slots.find((x) => x.id !== s.id && !x.until && list.includes(x.weekday) &&
       x.start < addMinutes(s.start, s.minutes) && s.start < addMinutes(x.start, x.minutes))
-    if (clash) toast(`Lưu ý: trùng giờ với ${db.families.find((f) => f.id === clash.familyId)?.name} (${dayLabel(clash.weekday)} ${clash.start})`, 'err')
-    if (slot) saveSlot(s)
-    else for (const d of list) saveSlot({ ...s, id: newId(), weekday: d, members: s.members.map((m) => ({ ...m })) })
+    const clashName = clash && db.families.find((f) => f.id === clash.familyId)?.name
+    // trùng đúng giờ bắt đầu + thời lượng = học chung lớp (hiện chung 1 ô trên lịch); lệch giờ mà chồng nhau mới là trùng lịch
+    if (clash && clash.start === s.start && clash.minutes === s.minutes) toast(`Học chung giờ với ${clashName}: trên lịch sẽ hiện chung 1 lớp`, 'ok')
+    else if (clash) toast(`Lưu ý: trùng giờ với ${clashName} (${dayLabel(clash.weekday)} ${clash.start})`, 'err')
+    const past = slot ? saveSlot(s) : list.flatMap((d) => saveSlot({ ...s, id: newId(), weekday: d, members: s.members.map((m) => ({ ...m })) }))
     toast(slot ? 'Đã đổi lịch, các buổi sắp tới đã cập nhật' : `Đã thêm lịch ${list.map(dayLabel).join(', ')} lúc ${s.start}`)
     onClose()
+    // bắt đầu từ ngày đã qua: hỏi chốt nhanh các buổi đã qua thay vì bắt chốt từng buổi
+    if (past.length > 1) {
+      const dates = getDB().sessions.filter((x) => past.includes(x.id)).map((x) => x.date).sort()
+      const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+      confirm({
+        title: `Có ${past.length} buổi đã qua chưa chốt`,
+        text: `Từ ${dm(dates[0])} đến ${dm(dates[dates.length - 1])}. Đánh dấu tất cả là đã dạy? Buổi nào bé nghỉ thì sửa riêng sau.`,
+        ok: 'Đã dạy hết', cancel: 'Để tôi chốt từng buổi',
+      }).then((ok) => { if (ok) { quickDone(past); toast(`Đã chốt ${past.length} buổi`, 'ok') } })
+    }
   }
 
   return (

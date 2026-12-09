@@ -5,6 +5,10 @@ import { useDB } from '@/data/store'
 import { WD, addDays, addMinutes, monthOf, today, weekday } from '@/lib/date'
 import { colorOf, useMinWidth } from '@/components/ui'
 import { isLive } from '@/components/SessionRow'
+import { groupByTime, groupStatus } from '@/lib/schedule'
+
+/** Màu ô "lớp" (nhiều bé từ nhiều nhà học chung giờ) */
+const GROUP_COLOR = '#4f46e5'
 
 const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -31,7 +35,7 @@ export function layoutDay(list: Session[]) {
 }
 
 /** Lưới giờ: N cột ngày × các giờ trong ngày */
-export function TimeGrid({ days, onOpen, onCreate }: { days: string[]; onOpen: (id: string) => void; onCreate: (date: string, start: string) => void }) {
+export function TimeGrid({ days, onOpen, onOpenGroup, onCreate }: { days: string[]; onOpen: (id: string) => void; onOpenGroup?: (ids: string[]) => void; onCreate: (date: string, start: string) => void }) {
   const db = useDB()
   const t = today()
   const wide = useMinWidth(768)
@@ -81,7 +85,8 @@ export function TimeGrid({ days, onOpen, onCreate }: { days: string[]; onOpen: (
         </div>
         {days.map((d) => {
           const list = ss.filter((s) => s.date === d)
-          const lay = layoutDay(list)
+          const groups = groupByTime(list)
+          const lay = layoutDay(groups.map((g) => g[0]))
           return (
             <div key={d} data-testid={'day-' + d}
               className={'relative cursor-pointer border-l border-black/[.06] dark:border-white/10 ' + (d === t ? 'bg-primary/[.03]' : '')}
@@ -92,28 +97,34 @@ export function TimeGrid({ days, onOpen, onCreate }: { days: string[]; onOpen: (
                 const m = Math.floor((from * 60 + (y / H) * 60) / 30) * 30
                 onCreate(d, `${pad(Math.floor(m / 60))}:${pad(m % 60)}`)
               }}>
-              {list.map((s) => {
+              {groups.map((g) => {
+                const s = g[0]
+                const many = g.length > 1
                 const L = lay.get(s.id)!
-                const c = colorOf(nameOf(s.familyId))
+                const st = groupStatus(g)
+                const c = many ? GROUP_COLOR : colorOf(nameOf(s.familyId))
+                const kidCount = g.reduce((t, x) => t + x.attendees.length, 0)
+                const head = many ? `Lớp ${kidCount} bé` : title(s)
+                const sub = many ? g.map(title).join(', ') : nameOf(s.familyId)
                 const top = ((toMin(s.start) - from * 60) / 60) * H
                 const h = Math.max(22, (s.minutes / 60) * H - 2)
                 const live = isLive(s, now)
                 return (
-                  <button key={s.id} onClick={() => onOpen(s.id)} data-testid="cal-event" aria-label={`${title(s)} · ${nameOf(s.familyId)} ${s.start}`}
+                  <button key={s.id} onClick={() => (many && onOpenGroup ? onOpenGroup(g.map((x) => x.id)) : onOpen(s.id))} data-testid={many ? 'cal-group' : 'cal-event'} aria-label={`${head} · ${sub} ${s.start}`}
                     className={'absolute overflow-hidden rounded-lg px-1.5 py-1 text-left text-[12px] leading-tight transition hover:brightness-95 active:scale-[.98] '
-                      + (s.status === 'cancelled' ? 'opacity-55 ' : '') + (live ? 'ring-2 ring-emerald-500 ' : '')}
+                      + (st === 'cancelled' ? 'opacity-55 ' : '') + (live ? 'ring-2 ring-emerald-500 ' : '')}
                     style={{
                       top, height: h,
                       left: `calc(${(L.lane / L.lanes) * 100}% + 2px)`, width: `calc(${100 / L.lanes}% - 4px)`,
-                      background: s.status === 'done' ? c : c + '24', color: s.status === 'done' ? '#fff' : undefined,
+                      background: st === 'done' ? c : c + '24', color: st === 'done' ? '#fff' : undefined,
                       borderLeft: `3px solid ${c}`,
-                      backgroundImage: s.status === 'cancelled' ? 'repeating-linear-gradient(135deg, transparent 0 6px, rgb(127 127 127 / .18) 6px 8px)' : undefined,
+                      backgroundImage: st === 'cancelled' ? 'repeating-linear-gradient(135deg, transparent 0 6px, rgb(127 127 127 / .18) 6px 8px)' : undefined,
                     }}>
-                    <span className={'flex items-center gap-1 truncate font-semibold ' + (s.status === 'cancelled' ? 'line-through' : '')}>
-                      {s.status === 'done' && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}{title(s)}
+                    <span className={'flex items-center gap-1 truncate font-semibold ' + (st === 'cancelled' ? 'line-through' : '')}>
+                      {st === 'done' && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}{head}
                     </span>
                     {h > 34 && <span className="block truncate opacity-80">{s.start}–{addMinutes(s.start, s.minutes)}</span>}
-                    {h > 52 && <span className="block truncate opacity-80">{nameOf(s.familyId)}{s.status === 'cancelled' ? ' · nghỉ' : ''}</span>}
+                    {h > 52 && <span className="block truncate opacity-80">{sub}{st === 'cancelled' ? ' · nghỉ' : ''}</span>}
                   </button>
                 )
               })}
@@ -132,7 +143,7 @@ export function TimeGrid({ days, onOpen, onCreate }: { days: string[]; onOpen: (
 }
 
 /** Lưới tháng: 6 tuần × 7 ngày, mỗi ô vài buổi, chạm ô → xem ngày đó */
-export function MonthGrid({ month, onPickDay, onOpen }: { month: string; onPickDay: (d: string) => void; onOpen: (id: string) => void }) {
+export function MonthGrid({ month, onPickDay, onOpen, onOpenGroup }: { month: string; onPickDay: (d: string) => void; onOpen: (id: string) => void; onOpenGroup?: (ids: string[]) => void }) {
   const db = useDB()
   const t = today()
   const first = month + '-01'
@@ -148,21 +159,24 @@ export function MonthGrid({ month, onPickDay, onOpen }: { month: string; onPickD
       </div>
       <div className="grid grid-cols-7">
         {cells.slice(0, rows * 7).map((d) => {
-          const list = db.sessions.filter((s) => s.date === d).sort((a, b) => a.start.localeCompare(b.start))
+          const list = groupByTime(db.sessions.filter((s) => s.date === d).sort((a, b) => a.start.localeCompare(b.start)))
           const other = monthOf(d) !== month
           return (
             <div key={d} role="button" tabIndex={0} onClick={() => onPickDay(d)} onKeyDown={(e) => e.key === 'Enter' && onPickDay(d)}
               className={'min-h-[86px] cursor-pointer border-r border-b border-black/[.06] p-1 text-left transition hover:bg-black/[.02] md:min-h-[110px] dark:border-white/10 ' + (other ? 'opacity-40' : '')}>
               <span className={'mx-auto mb-0.5 flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold tabular md:mx-0 ' + (d === t ? 'bg-primary text-white' : '')}>{Number(d.slice(8))}</span>
               <div className="space-y-0.5">
-                {list.slice(0, 3).map((s) => {
-                  const c = colorOf(nameOf(s.familyId))
+                {list.slice(0, 3).map((g) => {
+                  const s = g[0]
+                  const many = g.length > 1
+                  const st = groupStatus(g)
+                  const c = many ? GROUP_COLOR : colorOf(nameOf(s.familyId))
                   return (
-                    <button key={s.id} onClick={(e) => { e.stopPropagation(); onOpen(s.id) }}
-                      className={'flex w-full items-center gap-1 truncate rounded px-1 py-[1px] text-left text-[10px] md:text-[11px] ' + (s.status === 'cancelled' ? 'line-through opacity-60' : '')}
-                      style={{ background: s.status === 'done' ? c : c + '24', color: s.status === 'done' ? '#fff' : undefined }}>
+                    <button key={s.id} onClick={(e) => { e.stopPropagation(); if (many && onOpenGroup) onOpenGroup(g.map((x) => x.id)); else onOpen(s.id) }}
+                      className={'flex w-full items-center gap-1 truncate rounded px-1 py-[1px] text-left text-[10px] md:text-[11px] ' + (st === 'cancelled' ? 'line-through opacity-60' : '')}
+                      style={{ background: st === 'done' ? c : c + '24', color: st === 'done' ? '#fff' : undefined }}>
                       <span className="hidden tabular md:inline">{s.start}</span>
-                      <span className="truncate font-medium">{title(s)}</span>
+                      <span className="truncate font-medium">{many ? `Lớp ${g.reduce((t, x) => t + x.attendees.length, 0)} bé` : title(s)}</span>
                     </button>
                   )
                 })}

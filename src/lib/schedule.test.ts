@@ -92,3 +92,18 @@ describe('tiện ích', () => {
     expect(transferNote(f, '2026-12')).toBe('HP T12 Nha chi Lan')
   })
 })
+
+describe('gom lớp trên lịch', async () => {
+  const { groupByTime, groupStatus } = await import('@/lib/schedule')
+  const mk = (id: string, date: string, start: string, minutes: number, status: 'planned' | 'done' | 'cancelled' = 'planned') =>
+    ({ id, familyId: 'f' + id, date, start, minutes, kind: 'regular', status, attendees: [] }) as import('@/data/types').Session
+  it('cùng ngày + giờ + thời lượng mới gom', () => {
+    const g = groupByTime([mk('a', '2026-12-10', '18:00', 90), mk('b', '2026-12-10', '18:00', 90), mk('c', '2026-12-10', '18:00', 60), mk('d', '2026-12-11', '18:00', 90)])
+    expect(g.map((x) => x.map((s) => s.id))).toEqual([['a', 'b'], ['c'], ['d']])
+  })
+  it('trạng thái chung', () => {
+    expect(groupStatus([mk('a', 'd', 's', 1, 'done'), mk('b', 'd', 's', 1, 'done')])).toBe('done')
+    expect(groupStatus([mk('a', 'd', 's', 1, 'done'), mk('b', 'd', 's', 1)])).toBe('planned')
+    expect(groupStatus([mk('a', 'd', 's', 1, 'cancelled'), mk('b', 'd', 's', 1, 'cancelled')])).toBe('cancelled')
+  })
+})
