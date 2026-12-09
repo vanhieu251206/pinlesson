@@ -98,7 +98,7 @@ export default function Today() {
       <Empty icon={<UsersRound />} title="Chào bạn!" text="Ghi buổi dạy 1 chạm, tự tính học phí cho cả nhà nhiều con, gửi phiếu kèm mã QR qua Zalo.">
         <div className="mt-6 w-full max-w-xs space-y-2">
           <button className="btn btn-primary w-full" onClick={() => nav('/family/new')}>Thêm học sinh đầu tiên</button>
-          <button className="btn btn-soft w-full" onClick={() => { seedDemo(); toast('Đã tạo dữ liệu mẫu, xoá trong Cài đặt khi dùng thật') }}><Sparkles className="h-4 w-4" /> Dùng thử với dữ liệu mẫu</button>
+          {import.meta.env.DEV && <button className="btn btn-soft w-full" onClick={() => { seedDemo(); toast('Đã tạo dữ liệu mẫu') }}><Sparkles className="h-4 w-4" /> Dùng thử với dữ liệu mẫu</button>}
         </div>
       </Empty>
       <div className="list">

@@ -179,7 +179,7 @@ export function deleteSession(id: string) {
 export function addPayment(p: Omit<Payment, 'id'>) { update((d) => { d.payments.push({ ...p, id: newId() }) }) }
 export function deletePayment(id: string) { update((d) => { d.payments = d.payments.filter((p) => p.id !== id) }) }
 
-/* ---------------- Sao lưu / dữ liệu mẫu ---------------- */
+/* ---------------- Tải dữ liệu / dữ liệu mẫu (dev) ---------------- */
 
 export function exportJSON() {
   const blob = new Blob([JSON.stringify(getDB(), null, 1)], { type: 'application/json' })
@@ -190,14 +190,6 @@ export function exportJSON() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-export async function importJSON(file: File) {
-  const data = JSON.parse(await file.text()) as DB
-  if (data?.version !== 1 || !Array.isArray(data.families) || !Array.isArray(data.sessions)) throw new Error('File không đúng định dạng sao lưu Pinlesson')
-  replaceDB(data)
-  ensureSessions()
-}
-
-export const resetAll = () => replaceDB(emptyDB())
 
 /** Dữ liệu mẫu: 1 nhà 2 bé học chung + học nối tiếp, 1 nhà 1 bé, 1 nhà trọn tháng; có sẵn buổi đã dạy, nghỉ, trả tiền */
 export function seedDemo() {

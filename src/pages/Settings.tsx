@@ -1,8 +1,7 @@
-import { useRef } from 'react'
-import { Download, RotateCcw, Sparkles, Upload } from 'lucide-react'
+import { Download, Sparkles } from 'lucide-react'
 import type { Settings as S } from '@/data/types'
 import { update, useDB } from '@/data/store'
-import { exportJSON, importJSON, resetAll, seedDemo } from '@/data/actions'
+import { exportJSON, seedDemo } from '@/data/actions'
 import { BANKS } from '@/lib/invoice'
 import { SyncCard } from '@/components/SyncCard'
 import { Choice, Field, Screen, Section, Switch, useConfirm, useToast } from '@/components/ui'
@@ -11,7 +10,6 @@ export default function Settings() {
   const db = useDB()
   const toast = useToast()
   const confirm = useConfirm()
-  const file = useRef<HTMLInputElement>(null)
   const s = db.settings
   const set = (p: Partial<S>) => update((d) => { Object.assign(d.settings, p) })
   const setPol = (p: Partial<S['defaultPolicy']>) => update((d) => { Object.assign(d.settings.defaultPolicy, p) })
@@ -49,26 +47,17 @@ export default function Settings() {
 
       <SyncCard />
 
-      <Section title="Dữ liệu trên máy này">
+      <Section title="Dữ liệu">
         <div className="card grid gap-2">
-          <p className="text-[13px] text-muted">App tự xoá buổi học và khoản trả cũ hơn 6 tháng cho nhẹ máy. Số tiền còn nợ và buổi nợ dạy bù vẫn được giữ. Muốn giữ lại bản cũ thì xuất file sao lưu trước.</p>
-          <button className="btn btn-soft" onClick={exportJSON}><Download className="h-4 w-4" /> Xuất file sao lưu</button>
-          <button className="btn btn-soft" onClick={() => file.current?.click()}><Upload className="h-4 w-4" /> Nhập từ file sao lưu</button>
-          <input ref={file} type="file" accept="application/json" hidden onChange={async (e) => {
-            const f = e.target.files?.[0]; e.target.value = ''
-            if (!f || !(await confirm({ title: 'Nhập dữ liệu?', text: 'Dữ liệu hiện tại sẽ bị thay bằng file sao lưu.', ok: 'Nhập', danger: true }))) return
-            try { await importJSON(f); toast('Đã nhập dữ liệu') } catch (err) { toast((err as Error).message, 'err') }
-          }} />
-          <button className="btn btn-ghost" onClick={async () => {
+          <p className="text-[13px] text-muted">Buổi học và khoản thu cũ hơn 6 tháng được tự xoá cho gọn. Số tiền còn nợ và buổi nợ dạy bù vẫn được giữ.</p>
+          <button className="btn btn-soft" onClick={exportJSON}><Download className="h-4 w-4" /> Tải về toàn bộ dữ liệu</button>
+          {import.meta.env.DEV && <button className="btn btn-ghost" onClick={async () => {
             if (db.families.length && !(await confirm({ title: 'Thay bằng dữ liệu mẫu?', text: 'Dữ liệu hiện tại sẽ bị xoá.', ok: 'Tạo dữ liệu mẫu', danger: true }))) return
             seedDemo(); toast('Đã tạo dữ liệu mẫu')
-          }}><Sparkles className="h-4 w-4" /> Tạo dữ liệu mẫu</button>
-          <button className="btn btn-danger" onClick={async () => {
-            if (await confirm({ title: 'Xoá toàn bộ dữ liệu?', text: 'Không khôi phục được. Nên xuất file sao lưu trước.', ok: 'Xoá hết', danger: true })) { resetAll(); toast('Đã xoá') }
-          }}><RotateCcw className="h-4 w-4" /> Xoá toàn bộ dữ liệu</button>
+          }}><Sparkles className="h-4 w-4" /> Tạo dữ liệu mẫu (chỉ bản dev)</button>}
         </div>
       </Section>
-      <p className="pb-4 text-center text-[12px] text-muted">Pinlesson MVP 0.1 · dữ liệu chỉ nằm trên trình duyệt này</p>
+      <p className="pb-4 text-center text-[12px] text-muted">Pinlesson 1.0 · <a href={import.meta.env.BASE_URL + 'privacy.html'} className="underline">Chính sách quyền riêng tư</a></p>
     </Screen>
   )
 }
