@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChevronDown, LoaderCircle, MapPin, Plus, X } from 'lucide-react'
 import type { Family, Student } from '@/data/types'
@@ -105,7 +105,7 @@ export default function FamilyForm() {
           {fam.billing === 'monthly' && <MoneyInput label="Học phí cả nhà mỗi tháng" value={fam.monthlyFee} onChange={(n) => set({ monthlyFee: n })} placeholder="1,6tr" quick={[1200000, 1600000, 2000000, 2400000]} />}
           {fam.billing === 'package' && (
             <Field label="Mỗi gói bao nhiêu buổi" hint={kids[0]?.fee ? `1 gói ≈ ${fmt((fam.packageSize || 8) * kids.filter((k) => k.status === 'active').reduce((t, k) => t + k.fee, 0))} (theo giá/buổi các bé)` : undefined}>
-              <Choice value={fam.packageSize || 8} onChange={(v) => set({ packageSize: v })} options={[4, 8, 10, 12, 16].map((n) => ({ v: n, label: `${n} buổi` }))} />
+              <PackageSizeInput value={fam.packageSize || 8} onChange={(n) => set({ packageSize: n })} />
             </Field>
           )}
           {fam.billing !== 'package' && (
@@ -143,5 +143,33 @@ export default function FamilyForm() {
       <Field label="Ghi chú"><textarea className="field" rows={2} value={fam.note || ''} onChange={(e) => set({ note: e.target.value })} /></Field>
       <button className="btn btn-primary w-full !py-3.5" onClick={save}>{existing ? 'Lưu' : 'Thêm nhà học sinh'}</button>
     </Screen>
+  )
+}
+
+/** Số buổi mỗi gói: tự nhập (1–60), các nút bên dưới chỉ là gợi ý nhanh */
+function PackageSizeInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => { if (Number(text) !== value) setText(String(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (n: number) => { setText(String(n)); onChange(n) }
+  return (
+    <div>
+      <span className="relative block">
+        <input inputMode="numeric" aria-label="Số buổi mỗi gói" className="field pr-14 tabular" value={text} placeholder="8"
+          onChange={(e) => {
+            const t = e.target.value.replace(/\D/g, '').slice(0, 2)
+            setText(t)
+            const n = Number(t)
+            if (n >= 1 && n <= 60) onChange(n)
+          }}
+          onBlur={() => setText(String(value))} />
+        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted">buổi</span>
+      </span>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {[4, 8, 10, 12, 16, 20].map((n) => (
+          <button key={n} type="button" onClick={() => pick(n)} aria-pressed={n === value}
+            className={'rounded-full px-2.5 py-1 text-[13px] font-medium tabular ' + (n === value ? 'bg-primary text-white' : 'bg-black/[.05] dark:bg-white/10')}>{n} buổi</button>
+        ))}
+      </div>
+    </div>
   )
 }
