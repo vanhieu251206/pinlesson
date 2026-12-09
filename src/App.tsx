@@ -36,6 +36,17 @@ function useSystemDark() {
   }, [])
 }
 
+/** Chạm thông báo khi app đang mở: service worker (public/push-sw.js) báo chuyển tới đúng buổi */
+function useOpenFromPush() {
+  useEffect(() => {
+    const sw = navigator.serviceWorker
+    if (!sw) return
+    const on = (e: MessageEvent) => { if (e.data?.type === 'pinlesson-open' && typeof e.data.hash === 'string') location.hash = e.data.hash }
+    sw.addEventListener('message', on)
+    return () => sw.removeEventListener('message', on)
+  }, [])
+}
+
 /** Sinh buổi theo lịch khi mở app và khi quay lại app (qua ngày mới) */
 function useEnsureSessions() {
   useEffect(() => {
@@ -107,6 +118,7 @@ const billing = <Billing />
 
 function Shell() {
   useEnsureSessions()
+  useOpenFromPush()
   return (
     <div className="h-full overflow-y-auto bg-[var(--bg)] sm:pl-20 lg:pl-60">
       <Routes>

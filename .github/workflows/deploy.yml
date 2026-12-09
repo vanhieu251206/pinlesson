@@ -32,6 +32,8 @@ jobs:
           # publishable key: công khai được, dữ liệu đã khoá bằng RLS
           VITE_SUPABASE_URL: https://qogbnsurkftertnhjjkr.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_9FbW5W4ll7H2li64JdkO7A_5MdYqp1X
+          # khoá công khai Web Push (nhắc buổi dạy); khoá bí mật chỉ nằm trong Supabase Secrets
+          VITE_VAPID_PUBLIC_KEY: BD9khUYWYAb8v99lLp9HAFUTi3JdSzgBnbalexL6nzBRQVJIRu0xIbKI2tkpxVChFicny6dcLifdTyNDI8iE83o
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

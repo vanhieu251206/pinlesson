@@ -4,6 +4,7 @@ import type { DB } from '@/data/types'
 import { applyRemote, getDB, getMeta, onLocalEdit, resetLocal, setMeta } from '@/data/store'
 import { consumeOAuthRedirect, isConfigured, supabase } from '@/lib/supabase'
 import { decide } from '@/lib/syncLogic'
+import { disablePush } from '@/lib/push'
 import { track } from '@/lib/track'
 
 /**
@@ -90,6 +91,8 @@ export function startSync() {
 export async function signOut() {
   await syncNow()
   if (getMeta().dirty) throw new Error('Chưa lưu kịp lên mây. Kiểm tra mạng rồi thử lại')
+  // tắt nhắc trên máy này để người sau dùng máy không nhận thông báo của mình
+  await disablePush().catch(() => {})
   await supabase.auth.signOut()
   resetLocal()
 }

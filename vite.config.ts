@@ -58,7 +58,8 @@ export default defineConfig(({ mode }) => ({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: 'index.html' },
+      // push-sw.js: nhận thông báo nhắc buổi dạy (public/push-sw.js)
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: 'index.html', importScripts: ['push-sw.js'] },
     }),
   ],
 }))

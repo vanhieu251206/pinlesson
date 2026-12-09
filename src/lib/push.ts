@@ -1,0 +1,71 @@
+/** Bật/tắt thông báo nhắc buổi dạy (Web Push) cho máy này. Server: Edge Function "remind". */
+import { isStandalone, platform } from '@/lib/device'
+import { supabase } from '@/lib/supabase'
+
+const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+
+export type PushState =
+  | 'unsupported' // trình duyệt không hỗ trợ
+  | 'need-install' // iPhone/iPad: phải thêm ra màn hình chính trước
+  | 'denied' // đã chặn quyền thông báo
+  | 'off'
+  | 'on'
+
+export interface PushPrefs { lead: number; hideNames: boolean }
+
+const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!VAPID
+
+async function currentSub() {
+  const reg = await navigator.serviceWorker.getRegistration()
+  return (await reg?.pushManager.getSubscription()) ?? null
+}
+
+export async function pushState(): Promise<PushState> {
+  if (platform() === 'ios' && !isStandalone()) return 'need-install'
+  if (!supported()) return 'unsupported'
+  if (Notification.permission === 'denied') return 'denied'
+  return (await currentSub()) && Notification.permission === 'granted' ? 'on' : 'off'
+}
+
+/** Cài đặt nhắc đã lưu trên server cho máy này */
+export async function pushPrefs(): Promise<PushPrefs | null> {
+  const sub = await currentSub()
+  if (!sub) return null
+  const { data } = await supabase.from('push_subscriptions').select('lead_min, hide_names').eq('endpoint', sub.endpoint).maybeSingle()
+  return data ? { lead: data.lead_min, hideNames: data.hide_names } : null
+}
+
+const b64 = (s: string) => {
+  const p = (s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')
+  return Uint8Array.from(atob(p), (c) => c.charCodeAt(0))
+}
+
+/** Phải gọi từ thao tác bấm của người dùng (iPhone bắt buộc) */
+export async function enablePush(prefs: PushPrefs) {
+  if (!supported()) throw new Error('Trình duyệt này chưa hỗ trợ thông báo')
+  const perm = await Notification.requestPermission()
+  if (perm !== 'granted') throw new Error('Bạn chưa cho phép thông báo')
+  const reg = await navigator.serviceWorker.ready
+  const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID!) })
+  const j = sub.toJSON()
+  const { error } = await supabase.from('push_subscriptions').upsert({
+    endpoint: sub.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth, lead_min: prefs.lead, hide_names: prefs.hideNames,
+  })
+  if (error) { await sub.unsubscribe().catch(() => {}); throw new Error('Chưa lưu được: ' + error.message) }
+}
+
+export async function savePushPrefs(prefs: PushPrefs) {
+  const sub = await currentSub()
+  if (!sub) return
+  const { error } = await supabase.from('push_subscriptions').update({ lead_min: prefs.lead, hide_names: prefs.hideNames }).eq('endpoint', sub.endpoint)
+  if (error) throw new Error('Chưa lưu được: ' + error.message)
+}
+
+/** Tắt nhắc trên máy này (cũng gọi khi đăng xuất, để người sau dùng máy không nhận thông báo của mình) */
+export async function disablePush() {
+  if (!supported()) return
+  const sub = await currentSub()
+  if (!sub) return
+  await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
+  await sub.unsubscribe().catch(() => {})
+}

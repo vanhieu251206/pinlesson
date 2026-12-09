@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CalendarPlus, Check, CheckCheck, ChevronRight, CircleDollarSign, LoaderCircle, MapPin, Sparkles, UsersRound } from 'lucide-react'
 import type { Family, Session } from '@/data/types'
 import { getDB, useDB } from '@/data/store'
@@ -44,6 +44,16 @@ export default function Today() {
   const nav = useNavigate()
   const toast = useToast()
   const [open, setOpen] = useState<string | null>(null)
+  // mở từ thông báo nhắc: #/?s=<mã buổi> hoặc #/?slot=<lịch cố định>&d=<ngày> (buổi chưa sinh lúc gửi)
+  const [q, setQ] = useSearchParams()
+  useEffect(() => {
+    const sid = q.get('s'), slot = q.get('slot'), d = q.get('d')
+    if (!sid && !slot) return
+    const s = sid ? db.sessions.find((x) => x.id === sid) : db.sessions.find((x) => x.slotId === slot && x.slotDate === d)
+    if (s) setOpen(s.id)
+  }, [q, db.sessions]) // eslint-disable-line react-hooks/exhaustive-deps
+  // xoá ?s= khi đóng (xoá ngay lúc mở thì trang được dựng lại và mất hộp thoại)
+  const closeSheet = () => { setOpen(null); if (q.size) setQ({}, { replace: true }) }
   const [adding, setAdding] = useState(false)
   const [locating, setLocating] = useState(false)
   const [hits, setHits] = useState<{ list: Hit[]; acc: number } | null>(null)
@@ -220,7 +230,7 @@ export default function Today() {
         </Section>
       )}
 
-      <SessionSheet id={open} onClose={() => setOpen(null)} />
+      <SessionSheet id={open} onClose={closeSheet} />
       <AddSessionSheet opened={adding} onClose={() => setAdding(false)} onCreated={setOpen} />
     </Screen>
   )

@@ -5,6 +5,7 @@ import { seedDemo } from '@/data/actions'
 import { BANKS } from '@/lib/invoice'
 import { SyncCard } from '@/components/SyncCard'
 import { InstallCard } from '@/components/InstallCard'
+import { ReminderCard } from '@/components/ReminderCard'
 import { Choice, Field, Screen, Section, Switch, useConfirm, useToast } from '@/components/ui'
 
 export default function Settings() {
@@ -45,6 +46,8 @@ export default function Settings() {
           <p className="text-[13px] text-muted">Bản web chỉ kiểm tra vị trí khi bạn mở app (nhắc + chạm 1 lần). Tự ghi buổi chạy nền cần bản Android.</p>
         </div>
       </Section>
+
+      <ReminderCard />
 
       <SyncCard />
 

@@ -247,3 +247,21 @@ test('lịch cố định: chọn nhanh 3-5-7 → tạo 3 khung cùng giờ', as
   await page.getByRole('button', { name: 'Lưu lịch 3 buổi/tuần' }).click()
   for (const d of ['Thứ 3', 'Thứ 5', 'Thứ 7']) await expect(page.getByText(new RegExp(`^${d} · 18:00`))).toBeVisible()
 })
+
+test('chạm thông báo nhắc: link #/?s= hoặc #/?slot=&d= mở đúng buổi', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Dùng thử với dữ liệu mẫu' }).click()
+  const s = await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('pinlesson.db')!)
+    return db.sessions.find((x: { slotId?: string; status: string }) => x.slotId && x.status === 'planned')
+  })
+  // bảng buổi học (điện thoại: bảng trượt, máy tính: hộp thoại) có nút "Nghỉ buổi này"
+  const sheet = page.getByRole('button', { name: 'Nghỉ buổi này' })
+  await page.goto(`/#/?s=${s.id}`)
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(page).not.toHaveURL(/s=/)
+  await page.goto(`/#/?slot=${s.slotId}&d=${s.slotDate}`)
+  await expect(sheet).toBeVisible()
+})
