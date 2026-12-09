@@ -211,3 +211,11 @@ test('lịch kiểu Google Calendar: tuần / tháng / chạm ô trống để t
   await page.getByRole('tab', { name: 'Ngày', exact: true }).click()
   await expect(page.locator('[data-testid^="day-"]')).toHaveCount(1)
 })
+
+test('chưa đăng nhập: chỉ thấy màn chào, không vào được app', async ({ page }) => {
+  await page.goto('/?gate#/')
+  await expect(page.getByRole('button', { name: 'Đăng nhập bằng Google' })).toBeVisible()
+  await expect(page.getByText('Hôm nay', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Dùng email và mật khẩu' }).click()
+  await expect(page.getByLabel('Email')).toBeVisible()
+})

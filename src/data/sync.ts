@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { DB } from '@/data/types'
-import { applyRemote, getDB, getMeta, onLocalEdit, setMeta } from '@/data/store'
+import { applyRemote, getDB, getMeta, onLocalEdit, resetLocal, setMeta } from '@/data/store'
 import { consumeOAuthRedirect, isConfigured, supabase } from '@/lib/supabase'
 import { decide } from '@/lib/syncLogic'
 
@@ -10,9 +10,10 @@ import { decide } from '@/lib/syncLogic'
  * App vẫn chạy offline: mọi thứ ghi vào máy trước, có mạng + đã đăng nhập thì đẩy lên sau 2 giây.
  */
 export type SyncStatus = 'off' | 'syncing' | 'ok' | 'offline' | 'error'
-interface State { status: SyncStatus; email?: string; userId?: string; at?: string; error?: string }
+/** ready = đã biết có phiên đăng nhập hay chưa (tránh nháy màn đăng nhập khi mở app) */
+interface State { ready: boolean; status: SyncStatus; email?: string; userId?: string; at?: string; error?: string }
 
-let state: State = { status: 'off' }
+let state: State = { ready: !isConfigured, status: 'off' }
 const subs = new Set<() => void>()
 const set = (p: Partial<State>) => { state = { ...state, ...p }; subs.forEach((f) => f()) }
 export const useSync = () => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb) } }, () => state)
@@ -65,9 +66,9 @@ async function syncOnce() {
 function onSession(s: Session | null) {
   if (s?.user) {
     const changed = s.user.id !== state.userId
-    set({ email: s.user.email, userId: s.user.id, status: state.status === 'off' ? 'syncing' : state.status })
+    set({ ready: true, email: s.user.email, userId: s.user.id, status: state.status === 'off' ? 'syncing' : state.status })
     if (changed) syncNow()
-  } else set({ status: 'off', email: undefined, userId: undefined })
+  } else set({ ready: true, status: 'off', email: undefined, userId: undefined })
 }
 
 let started = false
@@ -75,7 +76,7 @@ let started = false
 export function startSync() {
   if (started || !isConfigured) return
   started = true
-  consumeOAuthRedirect().then(() => supabase.auth.getSession()).then(({ data }) => onSession(data.session))
+  consumeOAuthRedirect().then(() => supabase.auth.getSession()).then(({ data }) => onSession(data.session), () => onSession(null))
   supabase.auth.onAuthStateChange((_e, s) => onSession(s))
   onLocalEdit(() => { clearTimeout(timer); timer = setTimeout(syncNow, 2000) })
   addEventListener('online', () => syncNow())
@@ -104,10 +105,12 @@ export async function signUp(email: string, password: string) {
   return !data.session
 }
 
-/** Đăng xuất: dữ liệu trên máy vẫn giữ, chỉ ngừng đồng bộ */
+/** Đăng xuất: lưu nốt lên mây rồi xoá dữ liệu trên máy. Chưa lưu được thì không cho đăng xuất (tránh mất dữ liệu). */
 export async function signOut() {
   await syncNow()
+  if (getMeta().dirty) throw new Error('Chưa lưu kịp lên mây. Kiểm tra mạng rồi thử lại')
   await supabase.auth.signOut()
+  resetLocal()
 }
 
 export const hasBackup = () => !!localStorage.getItem(BACKUP)

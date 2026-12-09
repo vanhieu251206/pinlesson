@@ -4,6 +4,7 @@ import { App as KonstaApp } from 'konsta/react'
 import { CalendarDays, House, Receipt, Settings as Cog, UsersRound } from 'lucide-react'
 import { ensureSessions } from '@/data/store'
 import { startSync } from '@/data/sync'
+import { AuthGate } from '@/components/Welcome'
 import { DialogProvider, ToastProvider } from '@/components/ui'
 import Today from '@/pages/Today'
 import Schedule from '@/pages/Schedule'
@@ -35,7 +36,6 @@ function useSystemDark() {
 function useEnsureSessions() {
   useEffect(() => {
     ensureSessions()
-    startSync()
     const onVis = () => document.visibilityState === 'visible' && ensureSessions()
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
@@ -95,13 +95,15 @@ function Shell() {
   )
 }
 
+startSync()
+
 export default function App() {
   useSystemDark()
   return (
     <KonstaApp theme={isApple() ? 'ios' : 'material'} safeAreas dark>
       <ToastProvider>
         <DialogProvider>
-          <HashRouter><Shell /></HashRouter>
+          <AuthGate><HashRouter><Shell /></HashRouter></AuthGate>
         </DialogProvider>
       </ToastProvider>
     </KonstaApp>

@@ -53,6 +53,13 @@ function commit(next: DB, auto = false) {
   subs.forEach((f) => f())
 }
 
+/** Đăng xuất: xoá dữ liệu trên máy (đã có bản trên mây) để người khác dùng máy không thấy */
+export function resetLocal() {
+  meta = { dirty: false }
+  if (hasLS) { localStorage.removeItem(META); localStorage.removeItem('pinlesson.db.backup') }
+  commit(emptyDB(), true)
+}
+
 /** Áp dữ liệu tải từ mây về (không tính là sửa tay) */
 export function applyRemote(next: DB) {
   commit({ ...emptyDB(), ...next }, true)
