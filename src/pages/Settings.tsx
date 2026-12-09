@@ -17,7 +17,6 @@ export default function Settings() {
 
   return (
     <Screen title="Cài đặt">
-      <InstallCard />
       <Section title="Tài khoản nhận học phí (để tạo mã VietQR)">
         <div className="card space-y-3">
           <Field label="Tên gia sư"><input className="field" value={s.tutorName} onChange={(e) => set({ tutorName: e.target.value })} placeholder="Cô Hà" /></Field>
@@ -55,6 +54,7 @@ export default function Settings() {
           seedDemo(); toast('Đã tạo dữ liệu mẫu')
         }}><Sparkles className="h-4 w-4" /> Tạo dữ liệu mẫu (chỉ bản dev)</button>
       )}
+      <InstallCard />
       <p className="pb-4 text-center text-[12px] text-muted">Pinlesson 1.0 · <a href={import.meta.env.BASE_URL + 'privacy.html'} className="underline">Chính sách quyền riêng tư</a></p>
     </Screen>
   )

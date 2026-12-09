@@ -15,6 +15,20 @@ export function platform(): Platform {
   return 'desktop'
 }
 
+export type Browser = 'safari' | 'chrome' | 'edge' | 'samsung' | 'firefox' | 'inapp' | 'other'
+/** Trình duyệt đang dùng (để hướng dẫn cài đúng chỗ bấm) */
+export function browser(): Browser {
+  if (typeof navigator === 'undefined') return 'other'
+  const ua = navigator.userAgent
+  if (/Barcelona|FBAN|FBAV|FB_IAB|Instagram|Zalo|Line\/|TikTok|musical_ly|Messenger|; wv\)/i.test(ua)) return 'inapp'
+  if (/SamsungBrowser/i.test(ua)) return 'samsung'
+  if (/EdgA?\/|EdgiOS/i.test(ua)) return 'edge'
+  if (/Firefox|FxiOS/i.test(ua)) return 'firefox'
+  if (/Chrome|CriOS|Chromium/i.test(ua)) return 'chrome'
+  if (/Safari/i.test(ua)) return 'safari'
+  return 'other'
+}
+
 /** Đang mở dạng app đã cài (từ icon màn hình chính) */
 export const isStandalone = () =>
   matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
@@ -39,12 +53,11 @@ if (typeof window !== 'undefined') {
   addEventListener('appinstalled', () => { deferred = null; installed = true; emit() })
 }
 
-/** 'prompt' = bấm là hiện hộp thoại cài; 'ios' = cần hướng dẫn Thêm vào MH chính; null = đã cài hoặc không hỗ trợ */
-export function useInstall(): 'prompt' | 'ios' | null {
+/** 'prompt' = trình duyệt có hộp thoại cài 1 chạm; 'guide' = cần hướng dẫn tay; null = đang mở dạng app đã cài */
+export function useInstall(): 'prompt' | 'guide' | null {
   return useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb) } }, () => {
     if (installed || isStandalone()) return null
-    if (deferred) return 'prompt'
-    return platform() === 'ios' ? 'ios' : null
+    return deferred ? 'prompt' : 'guide'
   })
 }
 
