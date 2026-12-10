@@ -21,6 +21,7 @@ import Report from '@/pages/Report'
 import Admin from '@/pages/Admin'
 import { trackOpen } from '@/lib/track'
 import { LogoNotice } from '@/components/LogoNotice'
+import { PullToRefresh } from '@/components/PullToRefresh'
 
 const isApple = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
 
@@ -140,6 +141,7 @@ function Shell() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Nav />
+      <PullToRefresh />
     </div>
     </>
   )
