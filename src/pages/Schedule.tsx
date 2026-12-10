@@ -76,7 +76,7 @@ export default function Schedule() {
       {(view === 'day' || view === '3day' || view === 'week') && (
         <>
           <TimeGrid days={days} onOpen={setOpen} onOpenGroup={setGroup} onCreate={(date, start) => setCreate({ date, start })} />
-          <p className="text-center text-[12px] text-muted">Chạm vào ô trống để thêm buổi đúng giờ đó · màu đậm = đã dạy · gạch chéo = nghỉ</p>
+          <p className="text-center text-[12px] text-muted">Chạm vào ô trống để thêm buổi đúng giờ đó · chạm vào buổi để xem chi tiết · ✓ = đã dạy · gạch chéo = nghỉ</p>
         </>
       )}
       {view === 'list' && days.map((d) => {

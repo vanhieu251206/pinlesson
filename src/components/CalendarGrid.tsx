@@ -62,6 +62,8 @@ export function TimeGrid({ days, onOpen, onOpenGroup, onCreate }: { days: string
   /** tên chính trên lịch: học sinh; chưa gắn học sinh thì dùng tên gia đình */
   const title = (s: Session) => kids(s) || nameOf(s.familyId)
   const nowMin = now.getHours() * 60 + now.getMinutes()
+  /** 7 cột trên điện thoại: cột hẹp → chữ nhỏ hơn cho vừa tên */
+  const tight = !wide && days.length >= 5
 
   return (
     <div className="card overflow-hidden !p-0">
@@ -111,17 +113,17 @@ export function TimeGrid({ days, onOpen, onOpenGroup, onCreate }: { days: string
                 const live = isLive(s, now)
                 return (
                   <button key={s.id} onClick={() => (many && onOpenGroup ? onOpenGroup(g.map((x) => x.id)) : onOpen(s.id))} data-testid={many ? 'cal-group' : 'cal-event'} aria-label={`${head} · ${sub} ${s.start}`}
-                    className={'absolute overflow-hidden rounded-lg px-1.5 py-1 text-left text-[12px] leading-tight transition hover:brightness-95 active:scale-[.98] '
-                      + (st === 'cancelled' ? 'opacity-55 ' : '') + (live ? 'ring-2 ring-emerald-500 ' : '')}
+                    className={'absolute flex flex-col items-start justify-start overflow-hidden rounded-md px-1 py-0.5 text-left leading-tight transition hover:brightness-95 active:scale-[.98] '
+                      + (tight ? 'text-[11px] ' : 'text-[12px] ') + (live ? 'ring-2 ring-emerald-500 ring-offset-1 ' : '')}
                     style={{
                       top, height: h,
-                      left: `calc(${(L.lane / L.lanes) * 100}% + 2px)`, width: `calc(${100 / L.lanes}% - 4px)`,
-                      backgroundColor: st === 'done' ? c : c + '24', color: st === 'done' ? '#fff' : undefined,
-                      borderLeft: `3px solid ${c}`,
+                      left: `calc(${(L.lane / L.lanes) * 100}% + 1px)`, width: `calc(${100 / L.lanes}% - 3px)`,
+                      // như Google Calendar: khối màu đặc, chữ trắng; buổi nghỉ thì nhạt + sọc
+                      backgroundColor: st === 'cancelled' ? c + '24' : c, color: st === 'cancelled' ? c : '#fff',
                       backgroundImage: st === 'cancelled' ? 'repeating-linear-gradient(135deg, transparent 0 6px, rgb(127 127 127 / .18) 6px 8px)' : undefined,
                     }}>
-                    {/* như Google Calendar: thẻ chỉ ghi tên, chi tiết (giờ, gia đình…) xem khi chạm vào thẻ */}
-                    <span className={'block break-words font-semibold ' + (st === 'cancelled' ? 'line-through' : '')}>
+                    {/* thẻ chỉ ghi tên, chi tiết (giờ, gia đình…) xem khi chạm vào thẻ; không bẻ đôi một từ ("Nad/al") */}
+                    <span className={'block w-full font-semibold ' + (st === 'cancelled' ? 'line-through' : '')} style={{ overflowWrap: 'normal', wordBreak: 'normal' }}>
                       {st === 'done' && <Check className="mr-0.5 inline h-3 w-3 align-[-2px]" strokeWidth={3} />}{head}
                     </span>
                   </button>
