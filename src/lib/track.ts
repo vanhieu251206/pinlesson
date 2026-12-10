@@ -34,11 +34,21 @@ export function track(name: EventName, once: 'day' | 'ever' = 'day') {
     if (sent[name] === key) return
     sent[name] = key
     localStorage.setItem(SENT, JSON.stringify(sent))
-    const row = { device: device(), name, src: source() }
-    // có cột platform (sau khi chạy supabase/platform.sql) thì ghi kèm; chưa có thì ghi như cũ
-    supabase.from('events').insert({ ...row, platform: platform() })
-      .then(({ error }) => { if (error) return supabase.from('events').insert(row) }).then(() => {}, () => {})
+    // Gửi qua Edge Function "track" (nó chặn spam theo IP rồi mới ghi DB). App KHÔNG ghi thẳng vào bảng events nữa.
+    void send({ device: device(), name, src: source(), platform: platform() })
   } catch { /* đếm hỏng không được làm hỏng app */ }
+}
+
+async function send(payload: { device: string; name: EventName; src: string | null; platform: string }) {
+  try {
+    const url = import.meta.env.VITE_SUPABASE_URL as string
+    const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: anon }
+    // Đã đăng nhập thì kèm token để server gắn đúng user_id (dashboard biết nguồn của tài khoản).
+    const { data } = await supabase.auth.getSession()
+    if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`
+    await fetch(`${url}/functions/v1/track`, { method: 'POST', headers, body: JSON.stringify(payload), keepalive: true })
+  } catch { /* gửi hỏng không được làm hỏng app */ }
 }
 
 /** Gọi khi mở app: lượt mở + đã cài ra màn hình chính chưa */
