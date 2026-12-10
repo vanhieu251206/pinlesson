@@ -1,4 +1,4 @@
-import type { Attendee, CancelReason, DB, Family, Payment, Session, SessionKind, Slot, Student, StudentStatus } from '@/data/types'
+import type { Attendee, CancelReason, DB, Charge, Family, Payment, Session, SessionKind, Slot, Student, StudentStatus } from '@/data/types'
 import { emptyDB, ensureSessions, getDB, newId, replaceDB, restore, snapshot, update } from '@/data/store'
 import { addDays, today, weekday } from '@/lib/date'
 import { missingSessions, regenerate } from '@/lib/schedule'
@@ -55,6 +55,7 @@ export function deleteFamily(id: string) {
     d.slots = d.slots.filter((s) => s.familyId !== id)
     d.sessions = d.sessions.filter((s) => s.familyId !== id)
     d.payments = d.payments.filter((p) => p.familyId !== id)
+    d.charges = d.charges.filter((c) => c.familyId !== id)
   })
 }
 
@@ -190,6 +191,14 @@ export function deleteSession(id: string) {
 /* ---------------- Thanh toán ---------------- */
 
 export function addPayment(p: Omit<Payment, 'id'>) { update((d) => { d.payments.push({ ...p, id: newId() }) }) }
+/* ---------------- Khoản phát sinh ---------------- */
+
+export function addCharge(c: Omit<Charge, 'id'>) { update((d) => { d.charges.push({ ...c, id: newId() }) }) }
+export function updateCharge(id: string, patch: Partial<Omit<Charge, 'id' | 'familyId'>>) {
+  update((d) => { const c = d.charges.find((x) => x.id === id); if (c) Object.assign(c, patch) })
+}
+export function deleteCharge(id: string) { update((d) => { d.charges = d.charges.filter((c) => c.id !== id) }) }
+
 export function updatePayment(id: string, patch: Partial<Omit<Payment, 'id' | 'familyId'>>) {
   update((d) => { const p = d.payments.find((x) => x.id === id); if (p) Object.assign(p, patch) })
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DB, Family, Session } from '@/data/types'
 import { emptyDB } from '@/data/store'
-import { balance, makeupOwed, monthLines, monthsOwing, noticeReason, pctOf, policyOutcome, sessionCharge, statement } from '@/lib/billing'
+import { balance, countText, makeupOwed, monthLines, monthsOwing, noticeReason, pctOf, policyOutcome, sessionCharge, statement } from '@/lib/billing'
 
 const POL = { noticeHours: 12, lateChargePct: 50, makeupOnNotice: true }
 const fam = (o: Partial<Family> = {}): Family => ({ id: 'f', name: 'Nhà chị Lan', billing: 'per_session', monthlyFee: 0, policy: POL, createdAt: '2026-11-01', ...o })
@@ -188,5 +188,44 @@ describe('thu trước: trả thiếu vẫn nhắc, học thêm sau khi thu thì
     expect(st.closing).toBe(150000)
     expect(advanceOwed(d, f, st)).toBe(0)
     expect(dueOf(d, f, '2026-12-11')).toBeNull()
+  })
+})
+
+describe('khoản phát sinh (in đề cương, mua đồ hộ)', () => {
+  const withCharges = () => {
+    const d = mk([ses({ date: '2026-12-01' }), ses({ date: '2026-12-03' })])
+    d.charges = [
+      { id: 'c1', familyId: 'f', date: '2026-12-05', amount: 30000, label: 'In đề cương' },
+      { id: 'c2', familyId: 'f', date: '2027-01-02', amount: 50000, label: 'Mua vở' },
+      { id: 'x', familyId: 'other', date: '2026-12-05', amount: 999000, label: 'Nhà khác' },
+    ]
+    return d
+  }
+  it('cộng vào phiếu tháng, không đếm thành buổi', () => {
+    const st = statement(withCharges(), fam(), '2026-12')
+    expect(st.charged).toBe(330000)
+    expect(st.lines.find((l) => l.chargeId === 'c1')?.label).toBe('In đề cương')
+    expect(countText(st.lines)).toBe('2 buổi')
+  })
+  it('tháng sau mang nợ cũ gồm khoản phát sinh', () => {
+    const st = statement(withCharges(), fam(), '2027-01')
+    expect(st.opening).toBe(330000)
+    expect(st.charged).toBe(50000)
+  })
+  it('số dư gồm khoản phát sinh, thu nhập dạy thì không', () => {
+    const d = withCharges()
+    expect(balance(d, fam(), '2027-01-10')).toBe(380000)
+    expect(monthLines(d, fam(), '2026-12').reduce((t, l) => t + l.amount, 0)).toBe(300000)
+  })
+  it('nhà trọn tháng cũng cộng khoản phát sinh', () => {
+    expect(statement(withCharges(), fam({ billing: 'monthly', monthlyFee: 1000000 }), '2026-12').charged).toBe(1030000)
+  })
+  it('dọn dữ liệu cũ: khoản phát sinh dồn vào nợ cũ', async () => {
+    const { pruneOld } = await import('@/lib/retention')
+    const d = withCharges(); d.families = [fam()]
+    const next = pruneOld(d, '2027-01-01')!
+    expect(next.charges.map((c) => c.id)).toEqual(['c2'])
+    expect(next.families[0].carry).toBe(330000)
+    expect(balance(next, next.families[0], '2027-01-10')).toBe(380000)
   })
 })

@@ -43,7 +43,7 @@ export function sessionCharge(s: Session): number {
 
 export type LineStatus = 'done' | 'planned' | 'cancelled'
 /** 1 dòng trên phiếu (như 1 dòng hoá đơn). detail: giá từng bé khi học chung, vd "Minh 180k + Na 120k" */
-export interface Line { date: string; label: string; amount: number; sessionId?: string; time?: string; status?: LineStatus; detail?: string; note?: string }
+export interface Line { date: string; label: string; amount: number; sessionId?: string; chargeId?: string; time?: string; status?: LineStatus; detail?: string; note?: string }
 
 /** "14 buổi · 5 đã dạy · 8 dự kiến · 1 nghỉ" */
 export function countText(lines: Line[]) {
@@ -92,7 +92,7 @@ export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, m
 }
 
 /** DB tối thiểu để tính tiền. Có slots + families thì tính được cả buổi chưa sinh (thu trước theo lịch). */
-type BDB = Pick<DB, 'sessions' | 'students' | 'payments'> & Partial<Pick<DB, 'slots' | 'families' | 'settings'>>
+type BDB = Pick<DB, 'sessions' | 'students' | 'payments'> & Partial<Pick<DB, 'slots' | 'families' | 'settings' | 'charges'>>
 
 /**
  * Thu trước đầu tháng: các buổi của tháng tính theo dự kiến.
@@ -126,12 +126,22 @@ export function advanceLines(db: BDB, fam: Family, month: string, asOf = today()
   })
 }
 
-const linesOf = (db: BDB, fam: Family, month: string, asOf?: string) => (fam.billing === 'advance' ? advanceLines(db, fam, month, asOf) : monthLines(db, fam, month))
+/** Khoản phát sinh ngoài học phí (in đề cương, mua đồ hộ…) của 1 nhà trong 1 tháng */
+export function chargeLines(db: Partial<Pick<DB, 'charges'>>, fam: Family, month: string): Line[] {
+  return (db.charges ?? []).filter((c) => c.familyId === fam.id && monthOf(c.date) === month)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((c) => ({ date: c.date, label: c.label, amount: c.amount, chargeId: c.id }))
+}
+
+/** Mọi dòng trên phiếu: buổi học + khoản phát sinh. (Thu nhập dạy chỉ tính monthLines, không gồm khoản phát sinh.) */
+const linesOf = (db: BDB, fam: Family, month: string, asOf?: string) =>
+  (fam.billing === 'advance' ? advanceLines(db, fam, month, asOf) : monthLines(db, fam, month)).concat(chargeLines(db, fam, month))
 
 /** Tổng phát sinh của 1 nhà theo từng tháng (mọi tháng có dữ liệu) */
 export function chargesByMonth(db: BDB, fam: Family, asOf?: string): Map<string, number> {
   const adv = fam.billing === 'advance'
   const months = new Set(db.sessions.filter((s) => s.familyId === fam.id && (adv || s.status !== 'planned')).map((s) => monthOf(s.date)))
+  for (const c of db.charges ?? []) if (c.familyId === fam.id) months.add(monthOf(c.date))
   const out = new Map<string, number>()
   for (const m of months) out.set(m, linesOf(db, fam, m, asOf).reduce((t, l) => t + l.amount, 0))
   return out
@@ -184,6 +194,7 @@ export function advanceOwed(db: BDB, fam: Family, st: Statement): number {
   const added = db.sessions
     .filter((s) => s.familyId === fam.id && monthOf(s.date) === st.month && s.kind !== 'regular' && s.date >= last)
     .reduce((t, s) => t + sessionCharge(s), 0)
+    + (db.charges ?? []).filter((c) => c.familyId === fam.id && monthOf(c.date) === st.month && c.date >= last).reduce((t, c) => t + c.amount, 0)
   return Math.max(0, st.closing - added)
 }
 

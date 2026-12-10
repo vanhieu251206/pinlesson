@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Archive, CalendarPlus, ChevronRight, FileText, MapPin, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2, Wallet } from 'lucide-react'
+import { Archive, CalendarPlus, ChevronRight, FileText, MapPin, MessageCircle, Pencil, Phone, Plus, Receipt, ShoppingBag, Trash2, Wallet } from 'lucide-react'
 import type { Payment, Slot } from '@/data/types'
 import { useDB } from '@/data/store'
 import { archiveFamily, deleteFamily, endSlot, withUndo } from '@/data/actions'
@@ -13,6 +13,7 @@ import { SlotSheet } from '@/components/SlotSheet'
 import { AddSessionSheet, SessionRow } from '@/components/SessionRow'
 import { SessionSheet } from '@/components/SessionSheet'
 import { PaymentSheet } from '@/components/PaymentSheet'
+import { ChargeSheet } from '@/components/ChargeSheet'
 
 const BILL_LABEL = { advance: 'Thu trước đầu tháng', per_session: 'Theo buổi', package: 'Gói trả trước', monthly: 'Trọn tháng' } as const
 
@@ -27,6 +28,7 @@ export default function FamilyPage() {
   const [adding, setAdding] = useState<null | 'makeup' | 'extra'>(null)
   const [paying, setPaying] = useState(false)
   const [editPay, setEditPay] = useState<Payment | null>(null)
+  const [charging, setCharging] = useState(false)
   const [allHist, setAllHist] = useState(false)
   const fam = db.families.find((f) => f.id === fid)
   if (!fam) return <Navigate to="/families" replace />
@@ -87,13 +89,14 @@ export default function FamilyPage() {
         )}
       </button>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-4 gap-2">
         {[
           { icon: <Wallet />, label: 'Ghi nhận tiền', on: () => setPaying(true) },
           { icon: <CalendarPlus />, label: 'Buổi ngoài lịch', on: () => setAdding('extra') },
+          { icon: <ShoppingBag />, label: 'Khoản phát sinh', on: () => setCharging(true) },
           { icon: <FileText />, label: 'Báo cáo tháng', on: () => nav(`/report/${kids.find((k) => k.status !== 'stopped')?.id || kids[0]?.id}/${m}`) },
         ].map((a) => (
-          <button key={a.label} onClick={a.on} className="card flex flex-col items-center gap-1.5 !px-2 !py-3 text-[13px] font-semibold active:scale-95">
+          <button key={a.label} onClick={a.on} className="card flex flex-col items-center gap-1.5 !px-1.5 !py-3 text-center text-[12px] leading-tight font-semibold active:scale-95">
             <span className="text-primary [&>svg]:h-6 [&>svg]:w-6">{a.icon}</span>{a.label}
           </button>
         ))}
@@ -188,6 +191,7 @@ export default function FamilyPage() {
       <AddSessionSheet opened={!!adding} kind={adding || 'extra'} familyId={fam.id} onClose={() => setAdding(null)} onCreated={setOpen} />
       <PaymentSheet fam={fam} opened={paying} onClose={() => setPaying(false)} />
       <PaymentSheet fam={fam} opened={!!editPay} edit={editPay} onClose={() => setEditPay(null)} />
+      <ChargeSheet fam={fam} opened={charging} onClose={() => setCharging(false)} />
     </Screen>
   )
 }

@@ -117,6 +117,15 @@ export interface Payment {
   note?: string
 }
 
+/** Khoản phát sinh ngoài học phí: in đề cương, mua đồ hộ… (cộng vào phiếu, không tính là thu nhập dạy) */
+export interface Charge {
+  id: string
+  familyId: string
+  amount: number
+  date: string
+  label: string
+}
+
 export interface Settings {
   tutorName: string
   bankBin: string
@@ -133,5 +142,6 @@ export interface DB {
   slots: Slot[]
   sessions: Session[]
   payments: Payment[]
+  charges: Charge[]
   settings: Settings
 }

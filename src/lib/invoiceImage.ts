@@ -57,8 +57,8 @@ export async function invoicePng(fam: Family, st: Statement, s: Settings, names:
   const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
   st.lines.forEach((l, i) => {
     c.font = F(500, 20); c.fillStyle = '#9a9aa5'; c.fillText(String(i + 1), P + 8, y + 12)
-    const tag = l.status === 'planned' ? ' · dự kiến' : l.status === 'cancelled' ? ' · ' + (l.note || 'nghỉ') : ' · đã dạy'
-    c.font = F(400, 19); c.fillStyle = l.status === 'planned' ? '#4f46e5' : l.status === 'cancelled' ? '#c2410c' : '#0e9f6e'
+    const tag = l.chargeId ? ' · khoản phát sinh' : l.status === 'planned' ? ' · dự kiến' : l.status === 'cancelled' ? ' · ' + (l.note || 'nghỉ') : ' · đã dạy'
+    c.font = F(400, 19); c.fillStyle = l.chargeId ? '#8a8a95' : l.status === 'planned' ? '#4f46e5' : l.status === 'cancelled' ? '#c2410c' : '#0e9f6e'
     c.fillText(`${WD[weekday(l.date)]}, ${l.date.slice(8)}/${l.date.slice(5, 7)}${l.time ? ' · ' + l.time : ''}${tag}`, P + 52, y)
     c.font = F(500, 23); c.fillStyle = l.status === 'cancelled' ? '#8a8a95' : '#111'
     c.fillText(cut(l.detail ?? l.label, 34), P + 52, y + 30)

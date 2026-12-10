@@ -14,7 +14,7 @@ export const DEFAULT_POLICY = { noticeHours: 12, lateChargePct: 50, makeupOnNoti
 
 export function emptyDB(): DB {
   return {
-    version: 1, families: [], students: [], slots: [], sessions: [], payments: [],
+    version: 1, families: [], students: [], slots: [], sessions: [], payments: [], charges: [],
     settings: { tutorName: '', bankBin: '', bankAcc: '', bankHolder: '', radiusM: 150, defaultPolicy: { ...DEFAULT_POLICY } },
   }
 }

@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Pencil, Wallet } from 'lucide-react'
-import type { Payment } from '@/data/types'
+import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Pencil, Plus, Wallet } from 'lucide-react'
+import type { Charge, Payment } from '@/data/types'
 import { useDB } from '@/data/store'
 import { advanceOwed, countText, statement } from '@/lib/billing'
-import { WD, addMonths, fmtMonth, weekday } from '@/lib/date'
+import { WD, addMonths, fmtMonth, monthOf, today, weekday } from '@/lib/date'
 import { invoiceText, transferNote, vietQrUrl, bankName } from '@/lib/invoice'
 import { invoicePng, shareOrDownload } from '@/lib/invoiceImage'
 import { REMIND_LABEL, creditSessions, packageAmount, reminderText } from '@/lib/insights'
 import { fmt } from '@/lib/money'
 import { Avatar, Badge, Screen, Section, Segmented, copyText, haptic, useToast } from '@/components/ui'
 import { PaymentSheet } from '@/components/PaymentSheet'
+import { ChargeSheet } from '@/components/ChargeSheet'
 
 /** Phiếu học phí 1 nhà / 1 tháng: dòng phát sinh, nợ cũ, đã trả, QR, ảnh phiếu, tin nhắc */
 export default function Statement() {
@@ -20,6 +21,8 @@ export default function Statement() {
   const toast = useToast()
   const [paying, setPaying] = useState(false)
   const [editPay, setEditPay] = useState<Payment | null>(null)
+  const [charging, setCharging] = useState(false)
+  const [editCharge, setEditCharge] = useState<Charge | null>(null)
   const [msg, setMsg] = useState<'bill' | '0' | '1' | '2'>('bill')
   const [busy, setBusy] = useState(false)
   const fam = db.families.find((f) => f.id === fid)
@@ -65,7 +68,8 @@ export default function Statement() {
         </div>
         <ol className="divide-y divide-black/[.05] dark:divide-white/[.07]">
           {st.lines.map((l, i) => (
-            <li key={i} className="flex gap-2 px-4 py-2.5" data-testid="bill-line">
+            <li key={i} className={'flex gap-2 px-4 py-2.5' + (l.chargeId ? ' cursor-pointer active:bg-black/5' : '')} data-testid="bill-line"
+              onClick={l.chargeId ? () => setEditCharge(db.charges.find((c) => c.id === l.chargeId) || null) : undefined}>
               <span className="w-5 shrink-0 pt-0.5 text-[13px] text-muted tabular">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] text-muted tabular">{WD[weekday(l.date)]}, {l.date.slice(8)}/{l.date.slice(5, 7)}{l.time && ` · ${l.time}`}</div>
@@ -74,12 +78,16 @@ export default function Statement() {
               </div>
               <div className="shrink-0 text-right">
                 <div className={'text-[15px] font-semibold tabular ' + (l.status === 'cancelled' && !l.amount ? 'text-muted' : '')}>{fmt(l.amount)}</div>
+                {l.chargeId && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted">Phát sinh <Pencil className="h-3 w-3" /></span>}
                 {l.status && <span className={'text-[11px] font-semibold ' + (l.status === 'done' ? 'text-emerald-600' : l.status === 'planned' ? 'text-primary' : 'text-amber-600')}>
                   {l.status === 'done' ? '✓ Đã dạy' : l.status === 'planned' ? 'Dự kiến' : 'Nghỉ'}</span>}
               </div>
             </li>
           ))}
         </ol>
+        <button className="flex w-full items-center gap-1.5 border-t border-black/[.05] px-4 py-2.5 text-[14px] font-semibold text-primary dark:border-white/[.07]" onClick={() => setCharging(true)}>
+          <Plus className="h-4 w-4" /> Thêm khoản phát sinh
+        </button>
         {!st.lines.length && <div className="p-4 py-6 text-center text-muted">{isAdv ? 'Tháng này chưa có buổi nào theo lịch' : 'Chưa có buổi nào được chốt trong tháng'}</div>}
         <div className="space-y-1.5 border-t border-dashed border-black/15 bg-black/[.02] p-4 text-[15px] dark:border-white/15 dark:bg-white/[.03]">
           <div className="flex font-semibold"><span className="flex-1">{isAdv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'}<span className="block text-[12px] font-normal text-muted">{countText(st.lines)}</span></span><span className="tabular">{fmt(st.charged)}</span></div>
@@ -128,6 +136,8 @@ export default function Statement() {
       {st.closing <= 0 && !isPkg && st.lines.length > 0 && <div className="text-center"><Badge tone="green">Tháng này đã thu đủ</Badge></div>}
       <PaymentSheet fam={fam} opened={paying} onClose={() => setPaying(false)} suggest={ask} />
       <PaymentSheet fam={fam} opened={!!editPay} edit={editPay} onClose={() => setEditPay(null)} />
+      <ChargeSheet fam={fam} opened={charging} onClose={() => setCharging(false)} date={month === monthOf(today()) ? undefined : month + '-01'} />
+      <ChargeSheet fam={fam} opened={!!editCharge} edit={editCharge} onClose={() => setEditCharge(null)} />
     </Screen>
   )
 }
