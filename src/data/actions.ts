@@ -190,6 +190,9 @@ export function deleteSession(id: string) {
 /* ---------------- Thanh toán ---------------- */
 
 export function addPayment(p: Omit<Payment, 'id'>) { update((d) => { d.payments.push({ ...p, id: newId() }) }) }
+export function updatePayment(id: string, patch: Partial<Omit<Payment, 'id' | 'familyId'>>) {
+  update((d) => { const p = d.payments.find((x) => x.id === id); if (p) Object.assign(p, patch) })
+}
 export function deletePayment(id: string) { update((d) => { d.payments = d.payments.filter((p) => p.id !== id) }) }
 
 /* ---------------- Dữ liệu mẫu (chỉ bản dev: test + chụp ảnh) ---------------- */

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Wallet } from 'lucide-react'
+import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Pencil, Wallet } from 'lucide-react'
+import type { Payment } from '@/data/types'
 import { useDB } from '@/data/store'
 import { advanceOwed, countText, statement } from '@/lib/billing'
 import { WD, addMonths, fmtMonth, weekday } from '@/lib/date'
@@ -18,11 +19,13 @@ export default function Statement() {
   const nav = useNavigate()
   const toast = useToast()
   const [paying, setPaying] = useState(false)
+  const [editPay, setEditPay] = useState<Payment | null>(null)
   const [msg, setMsg] = useState<'bill' | '0' | '1' | '2'>('bill')
   const [busy, setBusy] = useState(false)
   const fam = db.families.find((f) => f.id === fid)
   if (!fam || !/^\d{4}-\d{2}$/.test(month)) return <Navigate to="/billing" replace />
   const st = statement(db, fam, month)
+  const monthPays = db.payments.filter((p) => p.familyId === fam.id && p.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date))
   const kidIds = new Set(db.sessions.filter((s) => s.familyId === fam.id && s.date.startsWith(month) && s.status === 'done').flatMap((s) => s.attendees.filter((a) => a.present).map((a) => a.studentId)))
   const names = db.students.filter((s) => kidIds.has(s.id)).map((s) => s.name)
   const set = db.settings
@@ -85,6 +88,12 @@ export default function Statement() {
             <div key={r.sessionId} className="flex pl-3 text-[13px] text-muted" data-testid="refund"><span className="flex-1">• Nghỉ {r.date.slice(8)}/{r.date.slice(5, 7)} · {r.label}</span><span className="tabular">−{fmt(-r.amount)}</span></div>
           ))}
           {st.paid > 0 && <div className="flex text-muted"><span className="flex-1">Đã nhận trong tháng</span><span className="tabular">−{fmt(st.paid)}</span></div>}
+          {monthPays.map((p) => (
+            <button key={p.id} data-testid="pay-row" className="flex w-full items-center gap-1.5 pl-3 text-left text-[13px] text-primary" onClick={() => setEditPay(p)}>
+              <span className="flex-1">• {p.date.slice(8)}/{p.date.slice(5, 7)} · {p.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span>
+              <span className="tabular">{fmt(p.amount)}</span><Pencil className="h-3.5 w-3.5" />
+            </button>
+          ))}
           <div className={'flex items-baseline pt-1 text-[20px] font-bold ' + (st.closing > 0 ? 'text-red-500' : 'text-emerald-600')}>
             <span className="flex-1 text-[16px]">{st.closing > 0 ? (isAdv && !ask ? 'Cộng vào tháng sau' : 'Cần thanh toán') : st.closing < 0 ? (isPkg ? 'Còn trong gói' : isAdv ? 'Trừ vào tháng sau' : 'Dư sang tháng sau') : 'Đã thanh toán đủ'}</span>
             <span data-testid="closing" className="tabular">{fmt(Math.abs(st.closing))}</span>
@@ -118,6 +127,7 @@ export default function Statement() {
       <button className="btn btn-success w-full" onClick={() => setPaying(true)}><Wallet className="h-5 w-5" /> Ghi nhận phụ huynh đã trả</button>
       {st.closing <= 0 && !isPkg && st.lines.length > 0 && <div className="text-center"><Badge tone="green">Tháng này đã thu đủ</Badge></div>}
       <PaymentSheet fam={fam} opened={paying} onClose={() => setPaying(false)} suggest={ask} />
+      <PaymentSheet fam={fam} opened={!!editPay} edit={editPay} onClose={() => setEditPay(null)} />
     </Screen>
   )
 }

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Archive, CalendarPlus, ChevronRight, FileText, MapPin, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2, Wallet } from 'lucide-react'
-import type { Slot } from '@/data/types'
+import type { Payment, Slot } from '@/data/types'
 import { useDB } from '@/data/store'
-import { archiveFamily, deleteFamily, deletePayment, endSlot, withUndo } from '@/data/actions'
+import { archiveFamily, deleteFamily, endSlot, withUndo } from '@/data/actions'
 import { balance, makeupOwed, monthsOwing } from '@/lib/billing'
 import { creditSessions, packageAmount } from '@/lib/insights'
 import { WD_LONG, addMinutes, fmtDay, fmtDur, monthOf, today } from '@/lib/date'
@@ -26,6 +26,7 @@ export default function FamilyPage() {
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState<null | 'makeup' | 'extra'>(null)
   const [paying, setPaying] = useState(false)
+  const [editPay, setEditPay] = useState<Payment | null>(null)
   const [allHist, setAllHist] = useState(false)
   const fam = db.families.find((f) => f.id === fid)
   if (!fam) return <Navigate to="/families" replace />
@@ -148,6 +149,22 @@ export default function FamilyPage() {
         ) : <button className="card w-full border-2 border-dashed border-primary/30 text-center text-[15px] font-semibold text-primary" onClick={() => setSlotEdit({})}>+ Đặt lịch dạy hằng tuần</button>}
       </Section>
 
+      {pays.length > 0 && (
+        <Section title="Đã nhận tiền">
+          <div className="list">
+            {pays.map((p) => (
+              <button key={p.id} className="flex w-full items-center gap-3 p-3.5 text-left text-[15px] active:bg-black/5" onClick={() => setEditPay(p)}>
+                <span className="min-w-0 flex-1"><span className="block">{fmtDay(p.date)} · {p.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span>
+                  {p.note && <span className="block truncate text-[13px] text-muted">{p.note}</span>}</span>
+                <b className="text-emerald-600 tabular">+{fmt(p.amount)}</b>
+                <Pencil className="h-4 w-4 text-muted" />
+              </button>
+            ))}
+          </div>
+          <p className="px-1 pt-1 text-[13px] text-muted">Bấm vào một khoản để sửa hoặc xoá</p>
+        </Section>
+      )}
+
       <Section title="Lịch sử buổi học">
         <div className="space-y-2">
           {(allHist ? hist : hist.slice(0, 5)).map((s) => <SessionRow key={s.id} s={s} onOpen={setOpen} showDate={fmtDay(s.date)} />)}
@@ -155,23 +172,6 @@ export default function FamilyPage() {
           {hist.length > 5 && !allHist && <button className="w-full py-2 text-[14px] font-semibold text-primary" onClick={() => setAllHist(true)}>Xem tất cả {hist.length} buổi</button>}
         </div>
       </Section>
-
-      {pays.length > 0 && (
-        <Section title="Đã nhận tiền">
-          <div className="list">
-            {pays.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 p-3.5 text-[15px]">
-                <span className="min-w-0 flex-1"><span className="block">{fmtDay(p.date)} · {p.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span>
-                  {p.note && <span className="block truncate text-[13px] text-muted">{p.note}</span>}</span>
-                <b className="text-emerald-600 tabular">+{fmt(p.amount)}</b>
-                <button aria-label="Xoá khoản tiền" className="p-1 text-muted" onClick={async () => {
-                  if (await confirm({ title: 'Xoá khoản tiền này?', ok: 'Xoá', danger: true })) { const undo = withUndo(() => deletePayment(p.id)); toast('Đã xoá', 'ok', undo) }
-                }}><Trash2 className="h-4 w-4" /></button>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
 
       <div className="grid grid-cols-2 gap-2 pt-2">
         <button className="btn btn-ghost" onClick={async () => {
@@ -187,6 +187,7 @@ export default function FamilyPage() {
       <SessionSheet id={open} onClose={() => setOpen(null)} />
       <AddSessionSheet opened={!!adding} kind={adding || 'extra'} familyId={fam.id} onClose={() => setAdding(null)} onCreated={setOpen} />
       <PaymentSheet fam={fam} opened={paying} onClose={() => setPaying(false)} />
+      <PaymentSheet fam={fam} opened={!!editPay} edit={editPay} onClose={() => setEditPay(null)} />
     </Screen>
   )
 }
