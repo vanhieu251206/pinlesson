@@ -198,7 +198,7 @@ test('lịch kiểu Google Calendar: tuần / tháng / chạm ô trống để t
   await tab(page, 'Lịch').click()
   await page.getByRole('tab', { name: 'Tuần' }).click()
   await expect(page.getByTestId('cal-event').first()).toBeVisible()
-  await page.getByTestId('cal-event').filter({ hasText: 'Nhà chị Lan' }).first().click()
+  await page.locator('[data-testid="cal-event"][aria-label*="Nhà chị Lan"]').first().click()
   await expect(page.getByRole('tab', { name: 'Điểm danh' })).toBeVisible()
   await page.keyboard.press('Escape')
   // chạm ô trống lúc ~8h ngày đầu tuần → mở form thêm buổi đúng giờ

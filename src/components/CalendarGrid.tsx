@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import type { Session } from '@/data/types'
 import { useDB } from '@/data/store'
-import { WD, addDays, addMinutes, monthOf, today, weekday } from '@/lib/date'
+import { WD, addDays, monthOf, today, weekday } from '@/lib/date'
 import { colorOf, useMinWidth } from '@/components/ui'
 import { isLive } from '@/components/SessionRow'
 import { groupByTime, groupStatus } from '@/lib/schedule'
@@ -116,15 +116,14 @@ export function TimeGrid({ days, onOpen, onOpenGroup, onCreate }: { days: string
                     style={{
                       top, height: h,
                       left: `calc(${(L.lane / L.lanes) * 100}% + 2px)`, width: `calc(${100 / L.lanes}% - 4px)`,
-                      background: st === 'done' ? c : c + '24', color: st === 'done' ? '#fff' : undefined,
+                      backgroundColor: st === 'done' ? c : c + '24', color: st === 'done' ? '#fff' : undefined,
                       borderLeft: `3px solid ${c}`,
                       backgroundImage: st === 'cancelled' ? 'repeating-linear-gradient(135deg, transparent 0 6px, rgb(127 127 127 / .18) 6px 8px)' : undefined,
                     }}>
-                    <span className={'flex items-center gap-1 truncate font-semibold ' + (st === 'cancelled' ? 'line-through' : '')}>
-                      {st === 'done' && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}{head}
+                    {/* như Google Calendar: thẻ chỉ ghi tên, chi tiết (giờ, gia đình…) xem khi chạm vào thẻ */}
+                    <span className={'block break-words font-semibold ' + (st === 'cancelled' ? 'line-through' : '')}>
+                      {st === 'done' && <Check className="mr-0.5 inline h-3 w-3 align-[-2px]" strokeWidth={3} />}{head}
                     </span>
-                    {h > 34 && <span className="block truncate opacity-80">{s.start}–{addMinutes(s.start, s.minutes)}</span>}
-                    {h > 52 && <span className="block truncate opacity-80">{sub}{st === 'cancelled' ? ' · nghỉ' : ''}</span>}
                   </button>
                 )
               })}
