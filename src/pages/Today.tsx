@@ -15,6 +15,7 @@ import { AddSessionSheet, SessionRow, isLive } from '@/components/SessionRow'
 import { SessionSheet } from '@/components/SessionSheet'
 import { AnnounceBanner } from '@/components/Banner'
 import { FeedbackNudge } from '@/components/Feedback'
+import { DonorsCard } from '@/components/Donate'
 
 const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối' }
 const WD_FULL = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
@@ -143,6 +144,7 @@ export default function Today() {
         </div>
       </Link>
 
+      <DonorsCard onOpen={() => nav('/settings?donate')} />
       <AnnounceBanner />
       <FeedbackNudge />
 

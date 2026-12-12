@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, CircleCheck, Clock, Copy, HandHeart, Rocket, VenetianMask } from 'lucide-react'
+import { Check, CircleCheck, Clock, Copy, HandHeart, Rocket, VenetianMask, X } from 'lucide-react'
 import { type Donate, type Goal, donateVisible, useConfig } from '@/lib/config'
 import { bankName, vietQrUrl } from '@/lib/invoice'
 import { fmt } from '@/lib/money'
@@ -258,6 +258,55 @@ export function DonateBody({ d, preview }: { d: Donate; preview?: boolean }) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+const DONORS_HIDDEN = 'pinlesson.donorsHidden'
+
+/** Thẻ "Người ủng hộ" trên màn Hôm nay: tiến độ mục tiêu đang gom + 3 người mới nhất (sao kê công khai).
+ *  Người dùng bấm ✕ thì ẩn cho tới khi có thêm người ủng hộ mới. */
+export function DonorsCard({ onOpen }: { onOpen: () => void }) {
+  const cfg = useConfig()
+  const p = useDonationsPublic()
+  const on = donateVisible(cfg)
+  const [hidden, setHidden] = useState(() => { try { return Number(localStorage.getItem(DONORS_HIDDEN) ?? -1) } catch { return -1 } })
+  useEffect(() => { if (on) loadDonations() }, [on])
+  const d = cfg.donate
+  const count = p.count + d.received.length
+  if (!on || hidden >= count) return null
+  const goals = progressOf(d, p)
+  const next = goals.find((g) => g.pct < 100)
+  const latest = [
+    ...p.list.map((r) => ({ name: r.name, avatar: r.avatar, anon: r.anon, amount: r.amount, at: ymd(r.at) })),
+    ...d.received.map((r) => ({ name: r.label.trim() || 'Ẩn danh', avatar: null, anon: !r.label.trim(), amount: r.amount, at: r.date })),
+  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3)
+  const hide = () => { try { localStorage.setItem(DONORS_HIDDEN, String(count)) } catch { /* bỏ qua */ } setHidden(count) }
+  return (
+    <div className="card space-y-3" data-testid="donors-card">
+      <div className="flex items-center gap-2">
+        <HandHeart className="h-5 w-5 shrink-0 text-primary" />
+        <b className="flex-1 text-[15px]">Người ủng hộ Pinlesson{count ? ` · ${count}` : ''}</b>
+        <button aria-label="Ẩn thẻ người ủng hộ" onClick={hide} className="-m-1 rounded-full p-1 text-muted hover:text-current"><X className="h-4 w-4" /></button>
+      </div>
+      {next ? (
+        <div>
+          <div className="flex text-[13px]"><span className="flex-1 font-medium">{next.label}</span><span className="text-muted tabular">{fmt(next.filled)} / {fmt(next.amount)}</span></div>
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/[.06] dark:bg-white/10"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, next.pct)}%` }} /></div>
+        </div>
+      ) : goals.length > 0 && <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400"><Check className="h-4 w-4" />Đã đủ phí phát hành, cảm ơn mọi người!</p>}
+      {latest.length ? (
+        <div className="space-y-2">
+          {latest.map((r, i) => (
+            <div key={i} className="flex items-center gap-2.5 text-[14px]">
+              <Face name={r.name} avatar={r.avatar} anon={r.anon} size={28} />
+              <span className="min-w-0 flex-1 truncate">{r.name}</span>
+              <span className="font-semibold tabular">{fmt(r.amount)}</span>
+            </div>
+          ))}
+        </div>
+      ) : <p className="text-[13px] text-muted">Chưa có ai ủng hộ. Hãy là người đầu tiên giúp Pinlesson lên CH Play và App Store!</p>}
+      <button className="btn btn-soft btn-sm w-full" onClick={onOpen}><HandHeart className="h-4 w-4" /> {latest.length ? 'Xem tất cả & ủng hộ' : 'Ủng hộ'}</button>
     </div>
   )
 }
