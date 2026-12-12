@@ -47,6 +47,35 @@ export async function loadDonations() {
 }
 export const useDonationsPublic = () => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb) } }, () => pub)
 
+type Me = { name: string; avatar: string | null }
+/** Tên + ảnh Google của người đang đăng nhập (chỉ để xem trước, không gửi đi đâu) */
+function useMe(): Me {
+  const [me, setMe] = useState<Me>({ name: '', avatar: null })
+  useEffect(() => {
+    if (!isConfigured) return
+    supabase.auth.getSession().then(({ data }) => {
+      const u = data.session?.user
+      const m = (u?.user_metadata ?? {}) as Record<string, string | undefined>
+      setMe({ name: m.full_name || m.name || u?.email?.split('@')[0] || '', avatar: m.avatar_url || m.picture || null })
+    }, () => {})
+  }, [])
+  return me
+}
+
+/** Dòng "xem trước" trông giống một dòng sao kê nhưng viền nét đứt + ghi rõ là xem trước */
+function PreviewRow({ name, avatar, anon, amount, note }: { name: string; avatar?: string | null; anon?: boolean; amount?: number; note: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-black/15 p-2.5 dark:border-white/20" data-testid="donate-preview">
+      <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">{note}</div>
+      <div className="flex items-center gap-2.5 text-[14px] opacity-80">
+        <Face name={name || '?'} avatar={avatar} anon={anon} size={28} />
+        <span className="min-w-0 flex-1 truncate">{name || 'Tên của bạn'}</span>
+        {amount != null && <span className="font-semibold tabular">{fmt(amount)}</span>}
+      </div>
+    </div>
+  )
+}
+
 /** Ảnh người ủng hộ: ảnh Google nếu công khai, mặt nạ nếu ẩn danh, chữ cái đầu nếu nhập tay */
 function Face({ name, avatar, anon, size = 32 }: { name: string; avatar?: string | null; anon?: boolean; size?: number }) {
   const [bad, setBad] = useState(false)
@@ -93,22 +122,16 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
   const [show, setShow] = useState(true)
   const open = progressOf(d, useDonationsPublic()).filter((g) => g.pct < 100)
   const [goal, setGoal] = useState<string>(() => open[0]?.id ?? '')
+  // luôn chọn một nền tảng còn thiếu (không còn lựa chọn góp chung)
+  useEffect(() => { if (open.length && !open.some((g) => g.id === goal)) setGoal(open[0].id) }, [open.map((g) => g.id).join(), goal]) // eslint-disable-line react-hooks/exhaustive-deps
   const [alias, setAlias] = useState('')
-  const [me, setMe] = useState<{ name: string; avatar: string | null }>({ name: '', avatar: null })
+  const me = useMe()
   const [pledge, setPledge] = useState<Pledge | null>(null)
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [mine, setMine] = useState<Mine[]>([])
   const loadMine = () => { if (!preview && isConfigured) supabase.rpc('my_donations').then(({ data }) => setMine((data as Mine[]) ?? []), () => {}) }
   useEffect(loadMine, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!isConfigured) return
-    supabase.auth.getSession().then(({ data }) => {
-      const u = data.session?.user
-      const m = (u?.user_metadata ?? {}) as Record<string, string | undefined>
-      setMe({ name: m.full_name || m.name || u?.email?.split('@')[0] || '', avatar: m.avatar_url || m.picture || null })
-    }, () => {})
-  }, [])
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -154,15 +177,14 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
 
   return (
     <div className="card space-y-3" data-testid="donate-form">
-      {d.goals.length > 0 && (
+      {open.length > 1 && (
         <div role="radiogroup" aria-label="Góp cho nền tảng">
           <span className="lbl">Bạn muốn góp cho</span>
           <div className="flex flex-wrap gap-2">
-            {[...open.map((g) => ({ v: g.id, label: g.label })), { v: '', label: 'Góp chung' }].map((o) => (
+            {open.map((g) => ({ v: g.id, label: g.label })).map((o) => (
               <button key={o.v || 'all'} type="button" role="radio" aria-checked={goal === o.v} onClick={() => setGoal(o.v)} className={'chip ' + (goal === o.v ? 'chip-on' : '')}>{o.label}</button>
             ))}
           </div>
-          {!goal && <p className="mt-1 text-[12px] text-muted">Góp chung được dồn vào mục tiêu còn thiếu theo thứ tự từ trên xuống.</p>}
         </div>
       )}
       <MoneyInput label="Số tiền ủng hộ" value={amount} onChange={setAmount} quick={[20000, 50000, 100000, 200000, 500000]} />
@@ -177,6 +199,7 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
         ))}
       </div>
       {!show && <input className="field" maxLength={30} value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Mật danh (tuỳ chọn), để trống sẽ hiện Ẩn danh" aria-label="Mật danh" />}
+      <PreviewRow note="Xem trước: bạn sẽ hiện trong sao kê như sau" name={show ? me.name : alias.trim() || 'Ẩn danh'} avatar={show ? me.avatar : null} anon={!show} amount={amount >= 10000 ? amount : undefined} />
       <button className="btn btn-primary w-full" disabled={preview || busy || amount < 10000} onClick={create}>Tạo mã chuyển khoản</button>
       {amount > 0 && amount < 10000 && <p className="text-[12px] text-red-600">Tối thiểu 10.000đ</p>}
       <p className="text-[12px] text-muted">Đây là ủng hộ tự nguyện, không phải tiền mua gói hay tính năng.</p>
@@ -268,6 +291,7 @@ const DONORS_HIDDEN = 'pinlesson.donorsHidden'
  *  Người dùng bấm ✕ thì ẩn cho tới khi có thêm người ủng hộ mới. */
 export function DonorsCard({ onOpen }: { onOpen: () => void }) {
   const cfg = useConfig()
+  const me = useMe()
   const p = useDonationsPublic()
   const on = donateVisible(cfg)
   const [hidden, setHidden] = useState(() => { try { return Number(localStorage.getItem(DONORS_HIDDEN) ?? -1) } catch { return -1 } })
@@ -289,12 +313,18 @@ export function DonorsCard({ onOpen }: { onOpen: () => void }) {
         <b className="flex-1 text-[15px]">Người ủng hộ Pinlesson{count ? ` · ${count}` : ''}</b>
         <button aria-label="Ẩn thẻ người ủng hộ" onClick={hide} className="-m-1 rounded-full p-1 text-muted hover:text-current"><X className="h-4 w-4" /></button>
       </div>
-      {next ? (
-        <div>
-          <div className="flex text-[13px]"><span className="flex-1 font-medium">{next.label}</span><span className="text-muted tabular">{fmt(next.filled)} / {fmt(next.amount)}</span></div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/[.06] dark:bg-white/10"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, next.pct)}%` }} /></div>
+      {goals.length > 0 && (next ? (
+        <div className="space-y-2.5">
+          {goals.map((g) => (
+            <div key={g.id}>
+              <div className="flex text-[13px]"><span className="flex-1 font-medium">{g.label}</span>
+                {g.pct >= 100 ? <span className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400"><Check className="h-3.5 w-3.5" />Đã đủ</span>
+                  : <span className="text-muted tabular">{fmt(g.filled)} / {fmt(g.amount)}</span>}</div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/[.06] dark:bg-white/10"><div className={'h-full rounded-full transition-all ' + (g.pct >= 100 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${Math.min(100, g.pct)}%` }} /></div>
+            </div>
+          ))}
         </div>
-      ) : goals.length > 0 && <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400"><Check className="h-4 w-4" />Đã đủ phí phát hành, cảm ơn mọi người!</p>}
+      ) : <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400"><Check className="h-4 w-4" />Đã đủ phí phát hành, cảm ơn mọi người!</p>)}
       {latest.length ? (
         <div className="space-y-2">
           {latest.map((r, i) => (
@@ -305,7 +335,12 @@ export function DonorsCard({ onOpen }: { onOpen: () => void }) {
             </div>
           ))}
         </div>
-      ) : <p className="text-[13px] text-muted">Chưa có ai ủng hộ. Hãy là người đầu tiên giúp Pinlesson lên CH Play và App Store!</p>}
+      ) : (
+        <div className="space-y-2">
+          <p className="text-[13px] text-muted">Chưa có ai ủng hộ. Hãy là người đầu tiên giúp Pinlesson lên CH Play và App Store!</p>
+          <PreviewRow note="Xem trước: tên bạn sẽ hiện ở đây" name={me.name} avatar={me.avatar} />
+        </div>
+      )}
       <button className="btn btn-soft btn-sm w-full" onClick={onOpen}><HandHeart className="h-4 w-4" /> {latest.length ? 'Xem tất cả & ủng hộ' : 'Ủng hộ'}</button>
     </div>
   )
