@@ -1,6 +1,25 @@
 import type { CancelPolicy, CancelReason, DB, Family, Session } from '@/data/types'
 import { addDays, addMonths, at, monthOf, today } from '@/lib/date'
 import { missingSessions } from '@/lib/schedule'
+import { famKey, groupBy, memo } from '@/lib/memo'
+
+/* ---------------- Chỉ mục (cache theo phiên bản dữ liệu, xem lib/memo) ---------------- */
+
+const NONE: never[] = []
+type HasFam = { familyId: string; date: string }
+/** Buổi / khoản trả / khoản phát sinh của 1 nhà (thay cho filter cả mảng mỗi lần) */
+const ofFam = <T extends HasFam>(arr: readonly T[], famId: string): T[] => groupBy(arr, 'fam', (x) => x.familyId).get(famId) ?? NONE
+/** … của 1 nhà trong 1 tháng */
+const ofFamMonth = <T extends HasFam>(arr: readonly T[], famId: string, month: string): T[] =>
+  groupBy(ofFam(arr, famId), 'month', (x) => monthOf(x.date)).get(month) ?? NONE
+/** Tên học sinh theo id: O(1) thay vì find */
+const namer = (students: DB['students']) => {
+  const m = groupBy(students, 'id', (x) => x.id)
+  return (id: string) => m.get(id)?.[0]?.name || '?'
+}
+/** Buổi theo lịch cố định chưa sinh trong [from, to], gom theo nhà (tính 1 lần cho mọi nhà) */
+const missingByFam = (db: DB, from: string, to: string) =>
+  memo(db, `miss|${from}|${to}`, () => groupBy(missingSessions(db, from, to, () => 'v'), 'fam', (x) => x.familyId))
 
 /* ---------------- Chính sách nghỉ ---------------- */
 
@@ -62,10 +81,10 @@ function kidDetail(s: Session, nameOf: (id: string) => string, all = false) {
 
 /** Các dòng phát sinh của 1 nhà trong 1 tháng */
 export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, month: string): Line[] {
-  const ss = db.sessions
-    .filter((s) => s.familyId === fam.id && monthOf(s.date) === month && s.status !== 'planned')
+  const ss = ofFamMonth(db.sessions, fam.id, month)
+    .filter((s) => s.status !== 'planned')
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
-  const nameOf = (id: string) => db.students.find((x) => x.id === id)?.name || '?'
+  const nameOf = namer(db.students)
   const lines: Line[] = []
   if (fam.billing === 'monthly') {
     // Trọn tháng: 1 khoản cố định nếu tháng đó có dạy; buổi "học thêm" tính riêng
@@ -100,14 +119,14 @@ type BDB = Pick<DB, 'sessions' | 'students' | 'payments'> & Partial<Pick<DB, 'sl
  * - Buổi đã dạy: giá thật. Buổi nghỉ: theo chính sách (thường 0đ) → phần chênh tự trừ vào tháng sau.
  */
 export function advanceLines(db: BDB, fam: Family, month: string, asOf = today()): Line[] {
-  let ss = db.sessions.filter((s) => s.familyId === fam.id && monthOf(s.date) === month)
+  let ss = ofFamMonth(db.sessions, fam.id, month)
   if (db.slots && db.families) {
-    const from = [month + '-01', asOf].sort()[1]
+    const from = month + '-01' > asOf ? month + '-01' : asOf
     const to = addDays(addMonths(month, 1) + '-01', -1)
-    if (from <= to) ss = ss.concat(missingSessions(db as DB, from, to, () => 'v').filter((s) => s.familyId === fam.id))
+    if (from <= to) ss = ss.concat(missingByFam(db as DB, from, to).get(fam.id) ?? NONE)
   }
-  ss.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
-  const nameOf = (id: string) => db.students.find((x) => x.id === id)?.name || '?'
+  ss = [...ss].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+  const nameOf = namer(db.students)
   const kinds = (x: Session) => (x.kind === 'makeup' ? ' (dạy bù)' : x.kind === 'extra' ? ' (học thêm)' : x.kind === 'trial' ? ' (học thử)' : '')
   return ss.map((x): Line => {
     const base = { date: x.date, time: x.start, sessionId: x.id.length > 1 ? x.id : undefined }
@@ -128,7 +147,7 @@ export function advanceLines(db: BDB, fam: Family, month: string, asOf = today()
 
 /** Khoản phát sinh ngoài học phí (in đề cương, mua đồ hộ…) của 1 nhà trong 1 tháng */
 export function chargeLines(db: Partial<Pick<DB, 'charges'>>, fam: Family, month: string): Line[] {
-  return (db.charges ?? []).filter((c) => c.familyId === fam.id && monthOf(c.date) === month)
+  return [...ofFamMonth(db.charges ?? NONE, fam.id, month)]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((c) => ({ date: c.date, label: c.label, amount: c.amount, chargeId: c.id }))
 }
@@ -139,9 +158,14 @@ const linesOf = (db: BDB, fam: Family, month: string, asOf?: string) =>
 
 /** Tổng phát sinh của 1 nhà theo từng tháng (mọi tháng có dữ liệu) */
 export function chargesByMonth(db: BDB, fam: Family, asOf?: string): Map<string, number> {
+  const k = famKey(db, fam)
+  return k ? memo(db, `cbm|${k}|${asOf ?? today()}`, () => chargesByMonthRaw(db, fam, asOf)) : chargesByMonthRaw(db, fam, asOf)
+}
+function chargesByMonthRaw(db: BDB, fam: Family, asOf?: string): Map<string, number> {
   const adv = fam.billing === 'advance'
-  const months = new Set(db.sessions.filter((s) => s.familyId === fam.id && (adv || s.status !== 'planned')).map((s) => monthOf(s.date)))
-  for (const c of db.charges ?? []) if (c.familyId === fam.id) months.add(monthOf(c.date))
+  const months = new Set<string>()
+  for (const s of ofFam(db.sessions, fam.id)) if (adv || s.status !== 'planned') months.add(monthOf(s.date))
+  for (const c of ofFam(db.charges ?? NONE, fam.id)) months.add(monthOf(c.date))
   const out = new Map<string, number>()
   for (const m of months) out.set(m, linesOf(db, fam, m, asOf).reduce((t, l) => t + l.amount, 0))
   return out
@@ -151,8 +175,8 @@ export function chargesByMonth(db: BDB, fam: Family, asOf?: string): Map<string,
 export function refundLines(db: BDB, fam: Family, month: string): Line[] {
   if (fam.billing !== 'advance') return []
   const prev = addMonths(month, -1)
-  return db.sessions
-    .filter((s) => s.familyId === fam.id && monthOf(s.date) === prev && s.status === 'cancelled' && fullFee(s) > sessionCharge(s))
+  return ofFamMonth(db.sessions, fam.id, prev)
+    .filter((s) => s.status === 'cancelled' && fullFee(s) > sessionCharge(s))
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((s) => ({ date: s.date, time: s.start, label: s.cancelReason ? REASON_LABEL[s.cancelReason] : 'Nghỉ', amount: -(fullFee(s) - sessionCharge(s)), sessionId: s.id }))
 }
@@ -170,10 +194,14 @@ export interface Statement {
 
 /** Phiếu học phí tháng của 1 nhà: nợ cũ + phát sinh − đã trả */
 export function statement(db: BDB, fam: Family, month: string, asOf?: string): Statement {
+  const k = famKey(db, fam)
+  return k ? memo(db, `st|${k}|${month}|${asOf ?? today()}`, () => statementRaw(db, fam, month, asOf)) : statementRaw(db, fam, month, asOf)
+}
+function statementRaw(db: BDB, fam: Family, month: string, asOf?: string): Statement {
   const byM = chargesByMonth(db, fam, asOf)
   let before = fam.carry || 0
   for (const [m, v] of byM) if (m < month) before += v
-  const pays = db.payments.filter((p) => p.familyId === fam.id)
+  const pays = ofFam(db.payments, fam.id)
   const paidBefore = pays.filter((p) => monthOf(p.date) < month).reduce((t, p) => t + p.amount, 0)
   const paid = pays.filter((p) => monthOf(p.date) === month).reduce((t, p) => t + p.amount, 0)
   const lines = linesOf(db, fam, month, asOf)
@@ -188,26 +216,30 @@ export function statement(db: BDB, fam: Family, month: string, asOf?: string): S
  */
 export function advanceOwed(db: BDB, fam: Family, st: Statement): number {
   if (st.closing <= 0) return 0
-  const pays = db.payments.filter((p) => p.familyId === fam.id && monthOf(p.date) === st.month)
+  const pays = ofFamMonth(db.payments, fam.id, st.month)
   if (!pays.length) return st.closing
   const last = pays.reduce((m, p) => (p.date > m ? p.date : m), '')
-  const added = db.sessions
-    .filter((s) => s.familyId === fam.id && monthOf(s.date) === st.month && s.kind !== 'regular' && s.date >= last)
+  const added = ofFamMonth(db.sessions, fam.id, st.month)
+    .filter((s) => s.kind !== 'regular' && s.date >= last)
     .reduce((t, s) => t + sessionCharge(s), 0)
-    + (db.charges ?? []).filter((c) => c.familyId === fam.id && monthOf(c.date) === st.month && c.date >= last).reduce((t, c) => t + c.amount, 0)
+    + ofFamMonth(db.charges ?? NONE, fam.id, st.month).filter((c) => c.date >= last).reduce((t, c) => t + c.amount, 0)
   return Math.max(0, st.closing - added)
 }
 
 /** Số dư hiện tại (mọi thời điểm): > 0 còn nợ, < 0 trả trước */
 export function balance(db: BDB, fam: Family, asOf = today()): number {
+  const k = famKey(db, fam)
+  return k ? memo(db, `bal|${k}|${asOf}`, () => balanceRaw(db, fam, asOf)) : balanceRaw(db, fam, asOf)
+}
+function balanceRaw(db: BDB, fam: Family, asOf: string): number {
   // thu trước: số còn phải thu tính tới hết tháng hiện tại (tháng sau chưa tới kỳ thu)
   if (fam.billing === 'advance') {
     const st = statement(db, fam, monthOf(asOf), asOf)
-    return st.closing - db.payments.filter((p) => p.familyId === fam.id && monthOf(p.date) > st.month).reduce((t, p) => t + p.amount, 0)
+    return st.closing - ofFam(db.payments, fam.id).filter((p) => monthOf(p.date) > st.month).reduce((t, p) => t + p.amount, 0)
   }
   let c = fam.carry || 0
   for (const v of chargesByMonth(db, fam).values()) c += v
-  return c - db.payments.filter((p) => p.familyId === fam.id).reduce((t, p) => t + p.amount, 0)
+  return c - ofFam(db.payments, fam.id).reduce((t, p) => t + p.amount, 0)
 }
 
 /** Số tháng còn nợ (tính lùi: các tháng gần nhất mà tiền trả chưa phủ được) */
@@ -226,7 +258,7 @@ export function monthsOwing(db: BDB, fam: Family): number {
 /** Số buổi còn nợ dạy bù (> 0: gia sư còn nợ phụ huynh) */
 export function makeupOwed(db: Pick<DB, 'sessions'> & Partial<Pick<DB, 'families'>>, familyId: string): number {
   const carry = db.families?.find((f) => f.id === familyId)?.makeupCarry || 0
-  const ss = db.sessions.filter((s) => s.familyId === familyId)
+  const ss = ofFam(db.sessions, familyId)
   const owed = ss.filter((s) => s.status === 'cancelled' && s.owesMakeup).length
   const done = ss.filter((s) => s.kind === 'makeup' && s.status !== 'cancelled').length
   return carry + owed - done
@@ -234,6 +266,9 @@ export function makeupOwed(db: Pick<DB, 'sessions'> & Partial<Pick<DB, 'families
 
 /** Tổng quan tháng cho gia sư */
 export function monthSummary(db: DB, month: string) {
+  return memo(db, `sum|${month}|${today()}`, () => monthSummaryRaw(db, month))
+}
+function monthSummaryRaw(db: DB, month: string) {
   const ss = db.sessions.filter((s) => monthOf(s.date) === month)
   const done = ss.filter((s) => s.status === 'done')
   const earned = db.families.reduce((t, f) => t + monthLines(db, f, month).reduce((a, l) => a + l.amount, 0), 0)

@@ -1,6 +1,6 @@
 /** Bật/tắt thông báo nhắc buổi dạy (Web Push) cho máy này. Server: Edge Function "remind". */
 import { isStandalone, platform } from '@/lib/device'
-import { supabase } from '@/lib/supabase'
+import { sb } from '@/lib/supabase'
 
 const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
@@ -31,7 +31,7 @@ export async function pushState(): Promise<PushState> {
 export async function pushPrefs(): Promise<PushPrefs | null> {
   const sub = await currentSub()
   if (!sub) return null
-  const { data } = await supabase.from('push_subscriptions').select('lead_min, hide_names').eq('endpoint', sub.endpoint).maybeSingle()
+  const { data } = await (await sb()).from('push_subscriptions').select('lead_min, hide_names').eq('endpoint', sub.endpoint).maybeSingle()
   return data ? { lead: data.lead_min, hideNames: data.hide_names } : null
 }
 
@@ -48,7 +48,7 @@ export async function enablePush(prefs: PushPrefs) {
   const reg = await navigator.serviceWorker.ready
   const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID!) })
   const j = sub.toJSON()
-  const { error } = await supabase.from('push_subscriptions').upsert({
+  const { error } = await (await sb()).from('push_subscriptions').upsert({
     endpoint: sub.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth, lead_min: prefs.lead, hide_names: prefs.hideNames,
   })
   if (error) { await sub.unsubscribe().catch(() => {}); throw new Error('Chưa lưu được: ' + error.message) }
@@ -57,7 +57,7 @@ export async function enablePush(prefs: PushPrefs) {
 export async function savePushPrefs(prefs: PushPrefs) {
   const sub = await currentSub()
   if (!sub) return
-  const { error } = await supabase.from('push_subscriptions').update({ lead_min: prefs.lead, hide_names: prefs.hideNames }).eq('endpoint', sub.endpoint)
+  const { error } = await (await sb()).from('push_subscriptions').update({ lead_min: prefs.lead, hide_names: prefs.hideNames }).eq('endpoint', sub.endpoint)
   if (error) throw new Error('Chưa lưu được: ' + error.message)
 }
 
@@ -66,7 +66,7 @@ export async function disablePush() {
   if (!supported()) return
   const sub = await currentSub()
   if (!sub) return
-  await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
+  await (await sb()).from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
   await sub.unsubscribe().catch(() => {})
 }
 
@@ -77,7 +77,7 @@ export const REMIND_FN = 'rapid-handler'
 export async function testPush(): Promise<string> {
   const sub = await currentSub()
   if (!sub) throw new Error('Máy này chưa bật nhắc')
-  const { data, error } = await supabase.functions.invoke(REMIND_FN, { body: { test: true, endpoint: sub.endpoint } })
+  const { data, error } = await (await sb()).functions.invoke(REMIND_FN, { body: { test: true, endpoint: sub.endpoint } })
   if (error) {
     const ctx = (error as { context?: Response }).context
     const msg = ctx ? await ctx.json().then((j: { error?: string }) => j.error, () => '') : ''

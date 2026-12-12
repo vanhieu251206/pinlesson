@@ -1,4 +1,4 @@
-import { isConfigured, supabase } from '@/lib/supabase'
+import { isConfigured, sb } from '@/lib/supabase'
 import { platform } from '@/lib/device'
 
 /**
@@ -45,7 +45,7 @@ async function send(payload: { device: string; name: EventName; src: string | nu
     const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string
     const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: anon }
     // Đã đăng nhập thì kèm token để server gắn đúng user_id (dashboard biết nguồn của tài khoản).
-    const { data } = await supabase.auth.getSession()
+    const { data } = await (await sb()).auth.getSession()
     if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`
     await fetch(`${url}/functions/v1/track`, { method: 'POST', headers, body: JSON.stringify(payload), keepalive: true })
   } catch { /* gửi hỏng không được làm hỏng app */ }

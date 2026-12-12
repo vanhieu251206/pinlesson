@@ -1,15 +1,17 @@
-import { createClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
+export const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 /** Có cấu hình Supabase (file .env.local) hay chưa. Chưa có thì app chỉ lưu trên máy. */
-export const isConfigured = Boolean(url && key)
+export const isConfigured = Boolean(supabaseUrl && supabaseKey)
 
-export const supabase = createClient(url || 'http://localhost', key || 'missing', {
-  // PKCE: Google trả về ?code=… ; tự đổi lấy phiên trong consumeOAuthRedirect() (HashRouter không hợp với token ở #)
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' },
-})
+/**
+ * Lấy client Supabase, tải thư viện ở lần gọi đầu (tách khỏi gói mở app: app ghi dữ liệu trên máy trước,
+ * mây chỉ cần sau đó). Dùng: `const { error } = await (await sb()).rpc(...)`.
+ */
+let client: Promise<SupabaseClient> | null = null
+export const sb = () => (client ??= import('@/lib/supabaseClient').then((m) => m.supabase))
 
 const OAUTH_ERR_KEY = 'pinlesson.oauthError'
 let once: Promise<void> | null = null
@@ -23,7 +25,7 @@ export function consumeOAuthRedirect(): Promise<void> {
     if (!code && !err) return
     history.replaceState(null, '', location.pathname + location.hash)
     if (err) return void localStorage.setItem(OAUTH_ERR_KEY, err)
-    const { error } = await supabase.auth.exchangeCodeForSession(code!)
+    const { error } = await (await sb()).auth.exchangeCodeForSession(code!)
     if (error) localStorage.setItem(OAUTH_ERR_KEY, error.message)
   })())
 }
@@ -43,7 +45,7 @@ export function inAppBrowser(): 'android' | 'ios' | null {
 }
 
 export async function signInWithGoogle() {
-  const { error } = await supabase.auth.signInWithOAuth({
+  const { error } = await (await sb()).auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } },
   })

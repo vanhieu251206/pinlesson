@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { isConfigured, supabase } from '@/lib/supabase'
+import { isConfigured, sb } from '@/lib/supabase'
 
 /**
  * Cấu hình điều khiển từ trang Admin (bảng app_config trên Supabase).
@@ -71,14 +71,14 @@ export const useConfig = () => useSyncExternalStore((cb) => { subs.add(cb); retu
 /** Tải cấu hình mới nhất. Gọi khi mở app và khi Admin vừa lưu. */
 export async function loadConfig() {
   if (!isConfigured) return
-  const { data, error } = await supabase.from('app_config').select('key, value')
+  const { data, error } = await (await sb()).from('app_config').select('key, value')
   if (error || !data) return
   setState(merge(Object.fromEntries(data.map((r) => [r.key, r.value]))))
 }
 
 /** Chỉ admin: lưu một nhóm cấu hình (hàm SQL tự kiểm quyền) */
 export async function saveConfig<K extends ConfigKey>(key: K, value: AppConfig[K]) {
-  const { error } = await supabase.rpc('admin_set_config', { k: key, v: value })
+  const { error } = await (await sb()).rpc('admin_set_config', { k: key, v: value })
   if (error) throw new Error(/forbidden/.test(error.message) ? 'Không có quyền quản trị' : error.message)
   setState({ ...state, [key]: value })
 }

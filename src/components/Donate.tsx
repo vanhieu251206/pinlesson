@@ -4,7 +4,7 @@ import { Check, CircleCheck, Clock, Copy, HandHeart, Rocket, VenetianMask, X } f
 import { type Donate, type Goal, donateVisible, useConfig } from '@/lib/config'
 import { bankName, vietQrUrl } from '@/lib/invoice'
 import { fmt } from '@/lib/money'
-import { isConfigured, supabase } from '@/lib/supabase'
+import { isConfigured, sb } from '@/lib/supabase'
 import { Avatar, MoneyInput, NavRow, Sheet, copyText, useToast } from '@/components/ui'
 
 export const sumOf = (xs: { amount: number }[]) => xs.reduce((t, x) => t + (Number(x.amount) || 0), 0)
@@ -40,7 +40,7 @@ let pub: Pub = { total: 0, count: 0, list: [] }
 const subs = new Set<() => void>()
 export async function loadDonations() {
   if (!isConfigured) return
-  const { data, error } = await supabase.rpc('donations_public')
+  const { data, error } = await (await sb()).rpc('donations_public')
   if (error || !data) return
   pub = data as Pub
   subs.forEach((f) => f())
@@ -53,7 +53,7 @@ function useMe(): Me {
   const [me, setMe] = useState<Me>({ name: '', avatar: null })
   useEffect(() => {
     if (!isConfigured) return
-    supabase.auth.getSession().then(({ data }) => {
+    sb().then((c) => c.auth.getSession()).then(({ data }) => {
       const u = data.session?.user
       const m = (u?.user_metadata ?? {}) as Record<string, string | undefined>
       setMe({ name: m.full_name || m.name || u?.email?.split('@')[0] || '', avatar: m.avatar_url || m.picture || null })
@@ -130,7 +130,7 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [mine, setMine] = useState<Mine[]>([])
-  const loadMine = () => { if (!preview && isConfigured) supabase.rpc('my_donations').then(({ data }) => setMine((data as Mine[]) ?? []), () => {}) }
+  const loadMine = () => { if (!preview && isConfigured) sb().then((c) => c.rpc('my_donations')).then(({ data }) => setMine((data as Mine[]) ?? []), () => {}) }
   useEffect(loadMine, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (fn: () => Promise<void>) => {
@@ -138,12 +138,12 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
     try { await fn() } catch (e) { toast((e as Error).message, 'err') } finally { setBusy(false) }
   }
   const create = () => run(async () => {
-    const { data, error } = await supabase.rpc('donate_pledge', { p_amount: amount, p_show: show, p_alias: show ? null : alias.trim() || null, p_goal: goal || null })
+    const { data, error } = await (await sb()).rpc('donate_pledge', { p_amount: amount, p_show: show, p_alias: show ? null : alias.trim() || null, p_goal: goal || null })
     if (error) throw new Error(error.message.includes('function') ? 'Tính năng ủng hộ chưa sẵn sàng, thử lại sau nhé' : error.message)
     setPledge(data as Pledge)
   })
   const sent = () => run(async () => {
-    const { error } = await supabase.rpc('donate_mark_sent', { p_id: pledge!.id })
+    const { error } = await (await sb()).rpc('donate_mark_sent', { p_id: pledge!.id })
     if (error) throw new Error(error.message)
     setDone(true); setPledge(null); loadMine()
   })

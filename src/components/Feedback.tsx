@@ -3,7 +3,7 @@ import { Bug, HeartHandshake, Lightbulb, MessageCircle, MessageSquareHeart, Send
 import { donateVisible, isStoreBuild, useConfig } from '@/lib/config'
 import { isStandalone, platform } from '@/lib/device'
 import { addDays, today } from '@/lib/date'
-import { supabase } from '@/lib/supabase'
+import { sb } from '@/lib/supabase'
 import { useDB } from '@/data/store'
 import { DonateBody } from '@/components/Donate'
 import { Choice, Field, NavRow, Sheet, useToast } from '@/components/ui'
@@ -22,7 +22,7 @@ const HINT: Record<Kind, string> = {
 
 async function sendFeedback(kind: Kind, body: string, contact: string) {
   const meta = { platform: platform(), standalone: isStandalone(), store: isStoreBuild(), screen: `${screen.width}x${screen.height}`, ua: navigator.userAgent, path: location.hash.slice(0, 60) }
-  const { error } = await supabase.functions.invoke('feedback', { body: { kind, body, contact, meta } })
+  const { error } = await (await sb()).functions.invoke('feedback', { body: { kind, body, contact, meta } })
   if (error) {
     const ctx = (error as { context?: Response }).context
     const msg = ctx ? await ctx.json().then((j: { error?: string }) => j.error, () => '') : ''

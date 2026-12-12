@@ -251,10 +251,13 @@ test('lịch cố định: chọn nhanh 3-5-7 → tạo 3 khung cùng giờ', as
 test('chạm thông báo nhắc: link #/?s= hoặc #/?slot=&d= mở đúng buổi', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Dùng thử với dữ liệu mẫu' }).click()
-  const s = await page.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('pinlesson.db')!)
-    return db.sessions.find((x: { slotId?: string; status: string }) => x.slotId && x.status === 'planned')
+  // dữ liệu ghi xuống máy ngay sau khi vẽ xong (không đồng bộ) → chờ có rồi mới đọc
+  const read = () => page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('pinlesson.db') || '{"sessions":[]}')
+    return db.sessions.find((x: { slotId?: string; status: string }) => x.slotId && x.status === 'planned') ?? null
   })
+  await expect.poll(read).not.toBeNull()
+  const s = (await read())!
   // bảng buổi học (điện thoại: bảng trượt, máy tính: hộp thoại) có nút "Nghỉ buổi này"
   const sheet = page.getByRole('button', { name: 'Nghỉ buổi này' })
   await page.goto(`/#/?s=${s.id}`)
@@ -302,9 +305,8 @@ test('lịch bắt đầu từ ngày đã qua: tạo đủ buổi từ ngày đ�
   expect(n).toBeGreaterThanOrEqual(28)
   await page.getByText('Đã dạy hết').click()
   await expect(page.getByText(`Đã chốt ${n} buổi`)).toBeVisible()
-  const left = await page.evaluate((f) => JSON.parse(localStorage.getItem('pinlesson.db')!).sessions
-    .filter((s: { date: string; status: string }) => s.date >= f && s.date < new Date().toLocaleDateString('en-CA') && s.status === 'planned').length, from)
-  expect(left).toBe(0)
+  await expect.poll(() => page.evaluate((f) => JSON.parse(localStorage.getItem('pinlesson.db')!).sessions
+    .filter((s: { date: string; status: string }) => s.date >= f && s.date < new Date().toLocaleDateString('en-CA') && s.status === 'planned').length, from)).toBe(0)
 })
 
 test('lớp nhóm: 3 nhà học chung giờ → 1 ô "Lớp 3 bé" trên lịch, chốt cả lớp 1 lần', async ({ page }) => {
@@ -330,9 +332,8 @@ test('lớp nhóm: 3 nhà học chung giờ → 1 ô "Lớp 3 bé" trên lịch,
   await expect(sheet.getByTestId('session-row')).toHaveCount(3)
   await sheet.getByRole('button', { name: 'Chốt cả lớp (3 nhà)' }).click()
   await expect(page.getByText('Đã chốt cả lớp · 3 nhà')).toBeVisible()
-  const done = await page.evaluate(() => JSON.parse(localStorage.getItem('pinlesson.db')!).sessions
-    .filter((s: { date: string; status: string }) => s.date === new Date().toLocaleDateString('en-CA') && s.status === 'done').length)
-  expect(done).toBe(3)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pinlesson.db')!).sessions
+    .filter((s: { date: string; status: string }) => s.date === new Date().toLocaleDateString('en-CA') && s.status === 'done').length)).toBe(3)
 })
 
 test('logo mới: iPhone đã cài từ trước thấy hướng dẫn cài lại 1 lần, mới cài thì không', async ({ browser }) => {

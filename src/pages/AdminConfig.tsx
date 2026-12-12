@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check, Eye, LoaderCircle, Plus, Save, Trash2 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { supabase } from '@/lib/supabaseClient'
 import { type AppConfig, type ConfigKey, type Entry, type Tone, loadConfig, saveConfig, useConfig } from '@/lib/config'
 import { BANKS } from '@/lib/invoice'
 import { fmt, moneyInput, parseMoney } from '@/lib/money'

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { LoaderCircle, RefreshCw, ShieldAlert } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { supabase } from '@/lib/supabaseClient'
 import { type AUser, type Raw, activated, lastActive, summarize } from '@/lib/adminStats'
 import { Badge, Empty, Screen, Section, Segmented } from '@/components/ui'
 import { Research } from '@/pages/Research'

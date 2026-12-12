@@ -3,6 +3,7 @@ import type { DB } from '@/data/types'
 import { addDays, today } from '@/lib/date'
 import { HORIZON_DAYS, missingSessions } from '@/lib/schedule'
 import { pruneOld, retentionCutoff } from '@/lib/retention'
+import { freezeDB } from '@/lib/memo'
 
 /**
  * Kho dữ liệu cục bộ (localStorage). Toàn bộ app đọc/ghi qua đây,
@@ -33,6 +34,7 @@ function load(): DB {
 }
 
 let db: DB = load()
+freezeDB(db as unknown as Record<string, unknown>)
 const subs = new Set<() => void>()
 
 /* ---- Thông tin đồng bộ: dirty = có sửa tay chưa đẩy lên mây ---- */
@@ -48,9 +50,35 @@ export const onLocalEdit = (fn: () => void) => { editSubs.add(fn); return () => 
 /** auto = thay đổi app tự làm (sinh buổi theo lịch, dọn dữ liệu cũ, áp bản từ mây): không đánh dấu cần đẩy lên */
 function commit(next: DB, auto = false) {
   db = next
-  if (hasLS) localStorage.setItem(KEY, JSON.stringify(db))
+  freezeDB(db as unknown as Record<string, unknown>)
+  schedulePersist()
   if (!auto) { setMeta({ dirty: true, editedAt: new Date().toISOString() }); editSubs.forEach((f) => f()) }
   subs.forEach((f) => f())
+}
+
+/*
+ * Ghi xuống máy SAU khi màn hình đã vẽ xong (JSON.stringify + localStorage chạy đồng bộ, ghi ngay trong lúc
+ * bấm sẽ làm chậm phản hồi). Nhiều lần sửa trong cùng 1 khung hình gộp thành 1 lần ghi.
+ * Khoảng hở chưa ghi chỉ ~1 khung hình; app bị ẩn / đóng thì ghi ngay.
+ */
+let persistTimer = false
+let persisted: DB | null = db
+export function flushPersist() {
+  persistTimer = false
+  if (!hasLS || persisted === db) return
+  persisted = db
+  try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* hết chỗ: giữ trong bộ nhớ, lần sau thử lại */ persisted = null }
+}
+function schedulePersist() {
+  if (!hasLS || persistTimer) return
+  persistTimer = true
+  // rAF chạy trước khi vẽ → setTimeout 0 trong đó chạy ngay sau khi vẽ. Tab ẩn (không có rAF) thì ghi luôn.
+  if (typeof requestAnimationFrame === 'function' && document.visibilityState === 'visible') requestAnimationFrame(() => setTimeout(flushPersist, 0))
+  else setTimeout(flushPersist, 0)
+}
+if (typeof window !== 'undefined') {
+  addEventListener('pagehide', flushPersist)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPersist() })
 }
 
 /** Đăng xuất: xoá dữ liệu trên máy (đã có bản trên mây) để người khác dùng máy không thấy */
@@ -58,6 +86,7 @@ export function resetLocal() {
   meta = { dirty: false }
   if (hasLS) { localStorage.removeItem(META); localStorage.removeItem('pinlesson.db.backup') }
   commit(emptyDB(), true)
+  flushPersist()
 }
 
 /** Áp dữ liệu tải từ mây về (không tính là sửa tay) */
@@ -95,7 +124,12 @@ export function pruneOldData(t = today()) {
 }
 
 // đồng bộ giữa các tab
-if (typeof window !== 'undefined') addEventListener('storage', (e) => { if (e.key === KEY) { db = load(); subs.forEach((f) => f()) } })
+if (typeof window !== 'undefined') addEventListener('storage', (e) => {
+  if (e.key !== KEY) return
+  db = persisted = load()
+  freezeDB(db as unknown as Record<string, unknown>)
+  subs.forEach((f) => f())
+})
 
 /** Hoàn tác: chụp trạng thái trước khi sửa (db bất biến nên giữ tham chiếu là đủ) */
 export const snapshot = () => db

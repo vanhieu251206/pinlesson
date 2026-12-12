@@ -1,24 +1,51 @@
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as KonstaApp } from 'konsta/react'
 import { CalendarDays, House, Receipt, Settings as Cog, UsersRound } from 'lucide-react'
 import { ensureSessions } from '@/data/store'
+import { today } from '@/lib/date'
 import { startSync } from '@/data/sync'
 import { AuthGate } from '@/components/Welcome'
 import { Split } from '@/components/Split'
 import { markPlatform } from '@/lib/device'
 import { DialogProvider, ToastProvider } from '@/components/ui'
 import Today from '@/pages/Today'
-import Schedule from '@/pages/Schedule'
-import Families from '@/pages/Families'
-import FamilyForm from '@/pages/FamilyForm'
-import FamilyPage from '@/pages/FamilyPage'
-import Billing from '@/pages/Billing'
-import Statement from '@/pages/Statement'
-import Settings from '@/pages/Settings'
-import Stats from '@/pages/Stats'
-import Report from '@/pages/Report'
-import Admin from '@/pages/Admin'
+
+/*
+ * Tách code theo trang: lúc mở app chỉ nạp trang Hôm nay, các trang khác tải ngầm khi máy rảnh (usePrefetch)
+ * nên chuyển tab vẫn tức thì. Service worker vẫn cache đủ mọi trang để chạy offline.
+ */
+const load = {
+  Schedule: () => import('@/pages/Schedule'),
+  Families: () => import('@/pages/Families'),
+  FamilyForm: () => import('@/pages/FamilyForm'),
+  FamilyPage: () => import('@/pages/FamilyPage'),
+  Billing: () => import('@/pages/Billing'),
+  Statement: () => import('@/pages/Statement'),
+  Settings: () => import('@/pages/Settings'),
+  Stats: () => import('@/pages/Stats'),
+  Report: () => import('@/pages/Report'),
+}
+const Schedule = lazy(load.Schedule)
+const Families = lazy(load.Families)
+const FamilyForm = lazy(load.FamilyForm)
+const FamilyPage = lazy(load.FamilyPage)
+const Billing = lazy(load.Billing)
+const Statement = lazy(load.Statement)
+const Settings = lazy(load.Settings)
+const Stats = lazy(load.Stats)
+const Report = lazy(load.Report)
+// trang quản trị: chỉ chủ app dùng, không tải trước
+const Admin = lazy(() => import('@/pages/Admin'))
+
+function usePrefetch() {
+  useEffect(() => {
+    const run = () => { for (const f of Object.values(load)) f().catch(() => {}) }
+    if ('requestIdleCallback' in window) { const id = requestIdleCallback(run, { timeout: 3000 }); return () => cancelIdleCallback(id) }
+    const id = setTimeout(run, 1500)
+    return () => clearTimeout(id)
+  }, [])
+}
 import { trackOpen } from '@/lib/track'
 import { loadConfig } from '@/lib/config'
 import { LogoNotice } from '@/components/LogoNotice'
@@ -53,8 +80,14 @@ function useOpenFromPush() {
 /** Sinh buổi theo lịch khi mở app và khi quay lại app (qua ngày mới) */
 function useEnsureSessions() {
   useEffect(() => {
+    let day = today()
     ensureSessions()
-    const onVis = () => document.visibilityState === 'visible' && ensureSessions()
+    // quay lại app: chỉ sinh buổi / dọn dữ liệu khi đã qua ngày mới (đổi lịch thì actions tự sinh lại)
+    const onVis = () => {
+      if (document.visibilityState !== 'visible' || today() === day) return
+      day = today()
+      ensureSessions()
+    }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [])
@@ -122,10 +155,12 @@ const billing = <Billing />
 function Shell() {
   useEnsureSessions()
   useOpenFromPush()
+  usePrefetch()
   return (
     <>
     <LogoNotice />
     <div className="h-full overflow-y-auto bg-[var(--bg)] sm:pl-20 lg:pl-60">
+      <Suspense fallback={null}>
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/schedule" element={<Schedule />} />
@@ -141,6 +176,7 @@ function Shell() {
         <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       <Nav />
       <PullToRefresh />
     </div>

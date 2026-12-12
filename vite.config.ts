@@ -1,5 +1,6 @@
 import { type Plugin, defineConfig, loadEnv } from 'vite'
-import react from '@vitejs/plugin-react'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
@@ -33,8 +34,24 @@ export default defineConfig(({ mode }) => ({
   base,
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5180 },
+  build: {
+    rolldownOptions: {
+      output: {
+        // thư viện ít đổi để file riêng: cập nhật app chỉ phải tải lại phần code của mình
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/ },
+            { name: 'vendor-supabase', test: /node_modules[\\/]@supabase[\\/]/ },
+            { name: 'vendor-ui', test: /node_modules[\\/](konsta|lucide-react|@number-flow|number-flow)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     csp(loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL || process.env.VITE_SUPABASE_URL || ''),
+    // React Compiler: tự memo component (thay useMemo/memo tay). Phải đứng trước react()
+    babel({ presets: [reactCompilerPreset()] }),
     react(),
     tailwindcss(),
     VitePWA({

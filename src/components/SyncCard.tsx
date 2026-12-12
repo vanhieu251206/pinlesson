@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChartColumn, ChevronRight, Cloud, LogOut, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { signOut, syncNow, useSync } from '@/data/sync'
-import { inAppBrowser, isConfigured, signInWithGoogle, supabase, takeOAuthError } from '@/lib/supabase'
+import { inAppBrowser, isConfigured, sb, signInWithGoogle, takeOAuthError } from '@/lib/supabase'
 import { Badge, Section, useConfirm, useToast } from '@/components/ui'
 
 const hm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '')
@@ -46,7 +46,7 @@ export function SyncCard() {
   const [admin, setAdmin] = useState(false)
   useEffect(() => {
     if (!s.userId) return
-    supabase.rpc('is_admin').then(({ data }) => setAdmin(data === true), () => {})
+    sb().then((c) => c.rpc('is_admin')).then(({ data }) => setAdmin(data === true), () => {})
   }, [s.userId])
   if (!isConfigured || !s.userId) return null
   const run = async (fn: () => Promise<unknown>) => {

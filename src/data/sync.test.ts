@@ -36,16 +36,17 @@ vi.mock('@/lib/supabase', () => {
       return { select: () => ({ single: async () => ({ data: { updated_at: r.updated_at }, error: null }) }) }
     },
   })
+  const client = {
+    from,
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: 'u1', email: 'a@b.c' } } } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    },
+  }
   return {
     isConfigured: true,
     consumeOAuthRedirect: async () => {},
-    supabase: {
-      from,
-      auth: {
-        getSession: async () => ({ data: { session: { user: { id: 'u1', email: 'a@b.c' } } } }),
-        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-      },
-    },
+    sb: async () => client,
   }
 })
 
