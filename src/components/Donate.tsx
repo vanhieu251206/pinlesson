@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Check, CircleCheck, Clock, Copy, HandHeart, Rocket, VenetianMask } from 'lucide-react'
 import { type Donate, type Goal, donateVisible, useConfig } from '@/lib/config'
 import { bankName, vietQrUrl } from '@/lib/invoice'
@@ -66,6 +67,9 @@ export function DonateRow() {
   const [open, setOpen] = useState(false)
   const on = donateVisible(cfg)
   useEffect(() => { if (on) loadDonations() }, [on])
+  // link #/settings?donate (vd từ banner thông báo) → mở thẳng bảng Ủng hộ
+  const [q, setQ] = useSearchParams()
+  useEffect(() => { if (on && q.has('donate')) { setOpen(true); setQ({}, { replace: true }) } }, [on, q]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!on) return null
   const d = cfg.donate
   const next = progressOf(d, p).find((g) => g.pct < 100)
