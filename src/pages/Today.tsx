@@ -13,6 +13,8 @@ import { fmt, short } from '@/lib/money'
 import { Avatar, Badge, Empty, LinkBtn, Money, Screen, Section, haptic, useToast } from '@/components/ui'
 import { AddSessionSheet, SessionRow, isLive } from '@/components/SessionRow'
 import { SessionSheet } from '@/components/SessionSheet'
+import { AnnounceBanner } from '@/components/Banner'
+import { FeedbackNudge } from '@/components/Feedback'
 
 const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối' }
 const WD_FULL = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
@@ -140,6 +142,9 @@ export default function Today() {
           <span><span className="block text-white/70">Còn phải thu</span><b className="text-[15px]">{short(sum.outstanding)}</b></span>
         </div>
       </Link>
+
+      <AnnounceBanner />
+      <FeedbackNudge />
 
       {setupLeft.length > 0 && (
         <div className="card">

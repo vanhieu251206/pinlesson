@@ -20,6 +20,7 @@ import Stats from '@/pages/Stats'
 import Report from '@/pages/Report'
 import Admin from '@/pages/Admin'
 import { trackOpen } from '@/lib/track'
+import { loadConfig } from '@/lib/config'
 import { LogoNotice } from '@/components/LogoNotice'
 import { PullToRefresh } from '@/components/PullToRefresh'
 
@@ -150,6 +151,7 @@ function Shell() {
 markPlatform()
 startSync()
 trackOpen()
+loadConfig()
 
 export default function App() {
   useSystemDark()

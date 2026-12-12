@@ -2,7 +2,7 @@ import { createContext, isValidElement, useCallback, useContext, useEffect, useI
 import { useNavigate } from 'react-router-dom'
 import NumberFlow from '@number-flow/react'
 import { Dialog, DialogButton, Sheet as KSheet } from 'konsta/react'
-import { ChevronLeft, CircleAlert, CircleCheck, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, X } from 'lucide-react'
 import { moneyInput, parseMoney } from '@/lib/money'
 
 /** Rung nhẹ khi thao tác quan trọng (Android; iOS bỏ qua) */
@@ -72,6 +72,18 @@ export const Section = ({ title, right, children, className = '' }: { title?: Re
     )}
     {children}
   </section>
+)
+
+/** Một dòng trong danh sách cài đặt: icon + tên + tóm tắt giá trị hiện tại + mũi tên. Đặt trong <div className="list"> */
+export const NavRow = ({ icon, label, value, warn, onClick, testId }: { icon: ReactNode; label: ReactNode; value?: ReactNode; warn?: boolean; onClick: () => void; testId?: string }) => (
+  <button type="button" onClick={onClick} data-testid={testId} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[.04] dark:active:bg-white/[.06]">
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary [&>svg]:h-[18px] [&>svg]:w-[18px]">{icon}</span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-[15px] font-medium">{label}</span>
+      {value && <span className={'block truncate text-[13px] ' + (warn ? 'text-amber-600 dark:text-amber-400' : 'text-muted')}>{value}</span>}
+    </span>
+    <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+  </button>
 )
 
 /** Nút chữ nhỏ ở góc phải tiêu đề mục */

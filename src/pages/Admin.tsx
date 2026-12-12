@@ -4,13 +4,14 @@ import { supabase } from '@/lib/supabase'
 import { type AUser, type Raw, activated, lastActive, summarize } from '@/lib/adminStats'
 import { Badge, Empty, Screen, Section, Segmented } from '@/components/ui'
 import { Research } from '@/pages/Research'
+import { AdminConfig, AdminFeedback } from '@/pages/AdminConfig'
 
 /** Dashboard quản trị: chỉ tài khoản có trong bảng admins mới xem được (kiểm tra ở hàm SQL admin_stats) */
 export default function Admin() {
   const [raw, setRaw] = useState<Raw | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(true)
-  const [tab, setTab] = useState<'overview' | 'research'>(() => (location.hash.includes('research') ? 'research' : 'overview'))
+  const [tab, setTab] = useState<'overview' | 'research' | 'config' | 'feedback'>(() => (['research', 'config', 'feedback'] as const).find((t) => location.hash.includes(t)) ?? 'overview')
   const load = useCallback(async () => {
     setBusy(true); setErr(null)
     if (import.meta.env.DEV && location.search.includes('demo')) { setRaw(demo()); setBusy(false); return }
@@ -30,8 +31,8 @@ export default function Admin() {
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) + '%' : '–')
   return (
     <Screen title="Quản trị" sub="Số liệu người dùng Pinlesson" back="/settings" right={right} wide>
-      <div className="max-w-sm"><Segmented label="Trang quản trị" value={tab} onChange={setTab} options={[{ v: 'overview', label: 'Tổng quan' }, { v: 'research', label: 'Nghiên cứu' }]} /></div>
-      {tab === 'research' ? <Research /> : <>
+      <div className="max-w-lg"><Segmented label="Trang quản trị" value={tab} onChange={setTab} options={[{ v: 'overview', label: 'Tổng quan' }, { v: 'research', label: 'Nghiên cứu' }, { v: 'feedback', label: 'Góp ý' }, { v: 'config', label: 'Cấu hình' }]} /></div>
+      {tab === 'feedback' ? <AdminFeedback /> : tab === 'config' ? <AdminConfig /> : tab === 'research' ? <Research /> : <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label="Tài khoản" value={s.total} note={`+${s.new7} trong 7 ngày`} />
         <Tile label="Hoạt động 7 ngày" value={s.wau} note={`hôm nay ${s.dau}`} />

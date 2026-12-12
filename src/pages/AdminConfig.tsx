@@ -1,0 +1,221 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Check, Eye, LoaderCircle, Plus, Save, Trash2 } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { type AppConfig, type ConfigKey, type Entry, type Tone, loadConfig, saveConfig, useConfig } from '@/lib/config'
+import { BANKS } from '@/lib/invoice'
+import { fmt, moneyInput, parseMoney } from '@/lib/money'
+import { today } from '@/lib/date'
+import { BannerView } from '@/components/Banner'
+import { DonateBody, goalProgress, sumOf } from '@/components/Donate'
+import { Badge, Choice, Field, Section, Sheet, Switch, useToast } from '@/components/ui'
+
+/** Bản nháp của một nhóm cấu hình: sửa thoải mái, bấm Lưu mới gửi lên. */
+export function useDraft<K extends ConfigKey>(key: K) {
+  const cfg = useConfig()
+  const toast = useToast()
+  const [draft, setDraft] = useState<AppConfig[K]>(cfg[key])
+  const [busy, setBusy] = useState(false)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(cfg[key])
+  // cấu hình trên máy chủ đổi (tải xong) mà chưa sửa gì → cập nhật bản nháp
+  useEffect(() => { if (!dirty) setDraft(cfg[key]) }, [cfg[key]]) // eslint-disable-line react-hooks/exhaustive-deps
+  const patch = (p: Partial<AppConfig[K]>) => setDraft((d) => ({ ...d, ...p }))
+  const save = async () => {
+    setBusy(true)
+    try { await saveConfig(key, draft); toast('Đã lưu, người dùng thấy ở lần mở app tới', 'ok') } catch (e) { toast((e as Error).message, 'err') } finally { setBusy(false) }
+  }
+  return { draft, patch, setDraft, dirty, busy, save, reset: () => setDraft(cfg[key]) }
+}
+
+export function SaveBar({ dirty, busy, save, reset, blocked }: { dirty: boolean; busy: boolean; save: () => void; reset: () => void; blocked?: boolean }) {
+  return (
+    <div className="flex gap-2 pt-1">
+      {dirty && <button className="btn btn-ghost flex-1" disabled={busy} onClick={reset}>Huỷ thay đổi</button>}
+      <button className="btn btn-primary flex-1" disabled={!dirty || busy || blocked} onClick={save}><Save className="h-4 w-4" /> {dirty ? 'Lưu' : 'Đã lưu'}</button>
+    </div>
+  )
+}
+
+const Card = ({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) => (
+  <Section title={title}><div className="card space-y-3">{sub && <p className="text-[13px] text-muted">{sub}</p>}{children}</div></Section>
+)
+
+/** Tab Cấu hình trong trang Admin */
+export function AdminConfig() {
+  useEffect(() => { loadConfig() }, [])
+  return (
+    <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="space-y-4"><FeaturesCard /><BannerCard /></div>
+      <div className="space-y-4"><DonateCard /></div>
+    </div>
+  )
+}
+
+function FeaturesCard() {
+  const d = useDraft('features')
+  const f = d.draft
+  return (
+    <Card title="Bật / tắt tính năng" sub="Áp dụng cho mọi người dùng ở lần mở app tới.">
+      <Switch on={f.feedback} onChange={(v) => d.patch({ feedback: v })} label="Góp ý" sub="Mục Góp ý trong Cài đặt" />
+      <Switch on={f.feedbackNudge} onChange={(v) => d.patch({ feedbackNudge: v })} label="Gợi ý góp ý" sub="Hiện 1 lần trên màn Hôm nay sau ~14 ngày dùng" />
+      <Switch on={f.donate} onChange={(v) => d.patch({ donate: v })} label="Ủng hộ phát hành app" sub="Mục Ủng hộ trong Cài đặt (bản web)" />
+      <Switch on={f.donateInStore} onChange={(v) => d.patch({ donateInStore: v })} label="Hiện Ủng hộ cả trên bản store"
+        sub={<span className={f.donateInStore ? 'text-amber-600 dark:text-amber-400' : ''}>Nên để TẮT: CH Play và App Store không cho nhận tiền ngoài hệ thống của họ</span>} />
+      <SaveBar {...d} />
+    </Card>
+  )
+}
+
+const TONES: { v: Tone; label: string }[] = [{ v: 'info', label: 'Tin' }, { v: 'ok', label: 'Vui' }, { v: 'warn', label: 'Lưu ý' }]
+
+function BannerCard() {
+  const d = useDraft('banner')
+  const b = d.draft
+  const badLink = !!b.link && !/^(https?:\/\/|#\/)/.test(b.link)
+  return (
+    <Card title="Banner thông báo" sub="Hiện trên màn Hôm nay. Người dùng đóng thì không hiện lại, trừ khi bạn đổi nội dung.">
+      <Switch on={b.on} onChange={(v) => d.patch({ on: v })} label="Đang hiện" />
+      <Field label="Nội dung"><textarea className="field min-h-20" maxLength={300} value={b.text} onChange={(e) => d.patch({ text: e.target.value })} placeholder="Sắp có bản Android, đăng ký dùng thử sớm nhé!" /></Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Link (tuỳ chọn)" hint={badLink ? <span className="text-red-600">Phải bắt đầu bằng https:// hoặc #/</span> : undefined}>
+          <input className="field" value={b.link} onChange={(e) => d.patch({ link: e.target.value.trim() })} placeholder="https://… hoặc #/settings" />
+        </Field>
+        <Field label="Chữ trên link"><input className="field" maxLength={40} value={b.linkLabel} onChange={(e) => d.patch({ linkLabel: e.target.value })} placeholder="Xem thêm" /></Field>
+      </div>
+      <Field label="Màu"><Choice value={b.tone} onChange={(v) => d.patch({ tone: v })} options={TONES} /></Field>
+      <Field label="Tự ẩn sau ngày (tuỳ chọn)"><input type="date" className="field" value={b.until} onChange={(e) => d.patch({ until: e.target.value })} /></Field>
+      {b.text.trim() && <div><div className="mb-1.5 text-[12px] text-muted">Xem trước</div><BannerView b={b} /></div>}
+      <SaveBar {...d} blocked={badLink || (b.on && !b.text.trim())} />
+    </Card>
+  )
+}
+
+const rid = () => Math.random().toString(36).slice(2, 10)
+const Money = ({ value, onChange, ph = '0' }: { value: number; onChange: (n: number) => void; ph?: string }) => (
+  <input className="field text-right tabular" inputMode="numeric" value={moneyInput(value)} placeholder={ph} onChange={(e) => onChange(parseMoney(e.target.value) || 0)} />
+)
+const Del = ({ onClick }: { onClick: () => void }) => (
+  <button aria-label="Xoá dòng" onClick={onClick} className="shrink-0 rounded-full p-2 text-muted hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
+)
+
+/** Sổ nhận / sổ chi: mỗi dòng ngày + nội dung + số tiền */
+function Ledger({ rows, onChange, ph, add }: { rows: Entry[]; onChange: (r: Entry[]) => void; ph: string; add: string }) {
+  const set = (id: string, p: Partial<Entry>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...p } : r)))
+  return (
+    <div className="space-y-2">
+      {rows.map((r) => (
+        <div key={r.id} className="flex items-center gap-1.5">
+          <input type="date" className="field !w-[9.5rem] shrink-0 !px-2" value={r.date} onChange={(e) => set(r.id, { date: e.target.value })} />
+          <input className="field min-w-0 flex-1" maxLength={60} value={r.label} placeholder={ph} onChange={(e) => set(r.id, { label: e.target.value })} />
+          <div className="w-28 shrink-0"><Money value={r.amount} onChange={(n) => set(r.id, { amount: n })} /></div>
+          <Del onClick={() => onChange(rows.filter((x) => x.id !== r.id))} />
+        </div>
+      ))}
+      <button className="btn btn-soft btn-sm" onClick={() => onChange([...rows, { id: rid(), date: today(), label: '', amount: 0 }])}><Plus className="h-4 w-4" /> {add}</button>
+    </div>
+  )
+}
+
+function DonateCard() {
+  const d = useDraft('donate')
+  const x = d.draft
+  const [preview, setPreview] = useState(false)
+  const got = sumOf(x.received)
+  const prog = goalProgress(x.goals, got)
+  const setGoal = (id: string, p: Partial<AppConfig['donate']['goals'][number]>) => d.patch({ goals: x.goals.map((g) => (g.id === id ? { ...g, ...p } : g)) })
+  return (
+    <Card title="Quỹ phát hành app" sub="Bật/tắt mục này ở phần Bật / tắt tính năng. Số đã nhận bạn tự nhập sau khi kiểm tra tài khoản.">
+      <Field label="Tiêu đề"><input className="field" maxLength={60} value={x.title} onChange={(e) => d.patch({ title: e.target.value })} /></Field>
+      <Field label="Lời nhắn"><textarea className="field min-h-28" maxLength={800} value={x.message} onChange={(e) => d.patch({ message: e.target.value })} /></Field>
+      <Field label="Bản cài sẽ có thêm (mỗi dòng một ý)"><textarea className="field min-h-20" maxLength={600} value={x.perks} onChange={(e) => d.patch({ perks: e.target.value })} /></Field>
+
+      <div className="lbl !mb-0 pt-1">Mục tiêu (số nhận được chia lần lượt từ trên xuống)</div>
+      {x.goals.map((g, i) => (
+        <div key={g.id} className="flex items-center gap-1.5">
+          <input className="field min-w-0 flex-1" maxLength={60} value={g.label} placeholder="Phí CH Play" onChange={(e) => setGoal(g.id, { label: e.target.value })} />
+          <div className="w-28 shrink-0"><Money value={g.amount} onChange={(n) => setGoal(g.id, { amount: n })} /></div>
+          <button className={'chip shrink-0 !px-2.5 ' + (g.done ? 'chip-on' : '')} aria-pressed={g.done} onClick={() => setGoal(g.id, { done: !g.done })}>Đạt</button>
+          <Del onClick={() => d.patch({ goals: x.goals.filter((y) => y.id !== g.id) })} />
+          <span className="w-10 shrink-0 text-right text-[12px] text-muted tabular">{prog[i]?.pct ?? 0}%</span>
+        </div>
+      ))}
+      <button className="btn btn-soft btn-sm" onClick={() => d.patch({ goals: [...x.goals, { id: rid(), label: '', amount: 0, done: false }] })}><Plus className="h-4 w-4" /> Thêm mục tiêu</button>
+
+      <div className="lbl !mb-0 pt-1">Đã nhận · {fmt(got)}</div>
+      <Ledger rows={x.received} onChange={(r) => d.patch({ received: r })} ph="Tên hiển thị (trống = Ẩn danh)" add="Thêm người ủng hộ" />
+      <p className="text-[12px] text-muted">Chỉ ghi tên khi người đó đồng ý hiện công khai.</p>
+
+      <div className="lbl !mb-0 pt-1">Đã chi · {fmt(sumOf(x.spent))}</div>
+      <Ledger rows={x.spent} onChange={(r) => d.patch({ spent: r })} ph="Phí CH Play 25 USD" add="Thêm khoản chi" />
+
+      <div className="lbl !mb-0 pt-1">Tài khoản nhận</div>
+      <select className="field" value={x.bankBin} onChange={(e) => d.patch({ bankBin: e.target.value })}>
+        <option value="">Chọn ngân hàng</option>
+        {BANKS.map((b) => <option key={b.bin} value={b.bin}>{b.name}</option>)}
+      </select>
+      <div className="grid grid-cols-2 gap-2">
+        <input className="field" inputMode="numeric" placeholder="Số tài khoản" value={x.bankAcc} onChange={(e) => d.patch({ bankAcc: e.target.value.replace(/\s/g, '') })} />
+        <input className="field uppercase" placeholder="TÊN CHỦ TK" value={x.bankHolder} onChange={(e) => d.patch({ bankHolder: e.target.value.toUpperCase() })} />
+      </div>
+      <Field label="Nội dung chuyển khoản gợi ý"><input className="field uppercase" maxLength={25} value={x.memo} onChange={(e) => d.patch({ memo: e.target.value.toUpperCase() })} /></Field>
+
+      <button className="btn btn-ghost w-full" onClick={() => setPreview(true)}><Eye className="h-4 w-4" /> Xem như người dùng</button>
+      <SaveBar {...d} />
+      <Sheet opened={preview} onClose={() => setPreview(false)} title={x.title}><DonateBody d={x} /></Sheet>
+    </Card>
+  )
+}
+
+type FB = { id: number; at: string; kind: 'bug' | 'idea' | 'other'; body: string; contact: string | null; email: string | null; status: 'new' | 'done'; meta: { platform?: string; standalone?: boolean; store?: boolean; screen?: string; ua?: string; path?: string } }
+const KIND_LABEL = { bug: 'Lỗi', idea: 'Tính năng', other: 'Khác' } as const
+const KIND_TONE = { bug: 'red', idea: 'blue', other: 'gray' } as const
+
+/** Tab Góp ý trong Admin: lọc theo loại / trạng thái, đánh dấu đã xử lý */
+export function AdminFeedback() {
+  const toast = useToast()
+  const [rows, setRows] = useState<FB[] | null>(null)
+  const [err, setErr] = useState('')
+  const [kind, setKind] = useState<'all' | FB['kind']>('all')
+  const [status, setStatus] = useState<'new' | 'done' | 'all'>('new')
+  const load = async () => {
+    const { data, error } = await supabase.rpc('admin_feedback')
+    if (error) setErr(/does not exist|Could not find/.test(error.message) ? 'Chưa chạy supabase/feedback.sql' : error.message)
+    else { setErr(''); setRows(data as FB[]) }
+  }
+  useEffect(() => { load() }, [])
+  const mark = async (r: FB) => {
+    const next = r.status === 'new' ? 'done' : 'new'
+    setRows((xs) => xs && xs.map((x) => (x.id === r.id ? { ...x, status: next } : x)))
+    const { error } = await supabase.rpc('admin_feedback_set', { p_id: r.id, p_status: next })
+    if (error) { toast(error.message, 'err'); load() }
+  }
+  if (err) return <div className="card text-[14px] text-red-600">{err}</div>
+  if (!rows) return <div className="flex justify-center py-16"><LoaderCircle className="h-7 w-7 animate-spin text-primary" /></div>
+  const list = rows.filter((r) => (kind === 'all' || r.kind === kind) && (status === 'all' || r.status === status))
+  const count = (k: FB['kind']) => rows.filter((r) => r.kind === k && r.status === 'new').length
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Choice value={status} onChange={setStatus} options={[{ v: 'new', label: `Chưa xử lý · ${rows.filter((r) => r.status === 'new').length}` }, { v: 'done', label: 'Đã xử lý' }, { v: 'all', label: 'Tất cả' }]} />
+        <Choice value={kind} onChange={setKind} options={[{ v: 'all', label: 'Mọi loại' }, { v: 'bug', label: `Lỗi · ${count('bug')}` }, { v: 'idea', label: `Tính năng · ${count('idea')}` }, { v: 'other', label: `Khác · ${count('other')}` }]} />
+      </div>
+      <div className="list">
+        {list.map((r) => (
+          <div key={r.id} className={'space-y-1.5 p-4 ' + (r.status === 'done' ? 'opacity-60' : '')} data-testid="feedback-item">
+            <div className="flex items-center gap-2 text-[12px] text-muted">
+              <Badge tone={KIND_TONE[r.kind]}>{KIND_LABEL[r.kind]}</Badge>
+              <span className="min-w-0 flex-1 truncate">{new Date(r.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })} · {r.email ?? 'tài khoản đã xoá'}</span>
+              <button className={'chip shrink-0 !py-1 ' + (r.status === 'done' ? 'chip-on' : '')} onClick={() => mark(r)}>{r.status === 'done' ? <><Check className="inline h-3.5 w-3.5" /> Đã xử lý</> : 'Đánh dấu xong'}</button>
+            </div>
+            <p className="text-[15px] whitespace-pre-line">{r.body}</p>
+            <div className="text-[12px] text-muted">
+              {r.contact && <span className="mr-2 font-semibold text-current">Liên hệ: {r.contact}</span>}
+              {[r.meta.platform, r.meta.store ? 'bản store' : r.meta.standalone ? 'đã cài' : 'trình duyệt', r.meta.screen, r.meta.path].filter(Boolean).join(' · ')}
+              {r.meta.ua && <details className="mt-0.5"><summary className="cursor-pointer">Trình duyệt</summary><span className="break-all">{r.meta.ua}</span></details>}
+            </div>
+          </div>
+        ))}
+        {!list.length && <div className="p-6 text-center text-muted">Không có góp ý nào</div>}
+      </div>
+    </div>
+  )
+}

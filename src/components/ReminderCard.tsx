@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { BellRing, Send } from 'lucide-react'
+import { Bell, BellRing, Send } from 'lucide-react'
 import { type PushPrefs, type PushState, disablePush, enablePush, pushPrefs, pushState, savePushPrefs, testPush } from '@/lib/push'
 import { LEAD_OPTIONS } from '@/lib/reminders'
 import { useSync } from '@/data/sync'
-import { Choice, Field, Section, Switch, useToast } from '@/components/ui'
+import { Choice, Field, NavRow, Sheet, Switch, useToast } from '@/components/ui'
 
-/** Cài đặt → Nhắc buổi dạy: thông báo trước giờ dạy + nhắc chốt buổi khi hết giờ */
-export function ReminderCard() {
+/** Cài đặt → Nhắc buổi dạy: một dòng tóm tắt, chạm mở bảng bật/tắt thông báo trước giờ dạy + nhắc chốt buổi */
+export function ReminderRow() {
+  const [open, setOpen] = useState(false)
   const s = useSync()
   const toast = useToast()
   const [state, setState] = useState<PushState | null>(null)
@@ -28,9 +29,14 @@ export function ReminderCard() {
   }
   const change = (p: PushPrefs) => { setPrefs(p); run(() => savePushPrefs(p)) }
 
+  const summary = state === 'on' ? `Đang bật · trước ${prefs.lead < 60 ? prefs.lead + ' phút' : '1 tiếng'}`
+    : state === 'off' ? 'Đang tắt' : state === 'denied' ? 'Đã chặn thông báo' : state === 'need-install' ? 'Cần thêm app ra màn hình chính' : 'Trình duyệt chưa hỗ trợ'
+
   return (
-    <Section title="Nhắc buổi dạy">
-      <div className="card space-y-3" data-testid="reminder-card">
+    <>
+      <NavRow icon={<Bell />} label="Nhắc buổi dạy" value={summary} warn={state === 'denied' || state === 'need-install'} onClick={() => setOpen(true)} testId="reminder-row" />
+      <Sheet opened={open} onClose={() => setOpen(false)} title="Nhắc buổi dạy">
+      <div className="space-y-3" data-testid="reminder-card">
         {state === 'need-install' && <p className="text-[14px]">iPhone chỉ nhận thông báo khi app đã được <b>thêm ra màn hình chính</b>. Thêm xong, mở Pinlesson từ icon rồi bật nhắc ở đây.</p>}
         {state === 'unsupported' && <p className="text-[14px] text-muted">Trình duyệt này chưa hỗ trợ thông báo. Hãy mở bằng Chrome (Android) hoặc Safari (iPhone).</p>}
         {state === 'denied' && <p className="text-[14px]">Bạn đã chặn thông báo cho Pinlesson. Vào <b>Cài đặt của máy → Thông báo</b> (hoặc biểu tượng ổ khoá cạnh địa chỉ trang) để cho phép lại.</p>}
@@ -48,6 +54,7 @@ export function ReminderCard() {
           <p className="text-[12px] text-muted">Thông báo có thể đến trễ tối đa 5 phút. Mỗi máy bật riêng.</p>
         </>}
       </div>
-    </Section>
+      </Sheet>
+    </>
   )
 }
