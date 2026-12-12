@@ -13,7 +13,7 @@ function csp(supabaseUrl: string): Plugin {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://img.vietqr.io",
+    "img-src 'self' data: blob: https://img.vietqr.io https://*.googleusercontent.com",
     "font-src 'self' data:",
     `connect-src 'self' https://img.vietqr.io ${sb} ${sb.replace('https://', 'wss://')}`.trim(),
     "worker-src 'self'",

@@ -33,12 +33,12 @@ export const DEFAULTS: AppConfig = {
   banner: { on: false, text: '', link: '', linkLabel: '', tone: 'info', until: '' },
   donate: {
     title: 'Ủng hộ phát hành app',
-    message: 'Pinlesson miễn phí và sẽ tiếp tục miễn phí. Mình là gia sư, tự làm app một mình. Tiền ủng hộ dùng để trả phí đưa app lên CH Play và App Store, để có bản cài với những tính năng bản web không làm được.',
+    message: 'Mình là gia sư, tự làm Pinlesson một mình. Bản web hiện đang dùng miễn phí. Tiền ủng hộ dùng để trả phí đưa app lên CH Play và App Store, để có bản cài với những tính năng bản web không làm được.',
     perks: 'Tự ghi buổi khi tới nhà học sinh, không cần mở app\nNhắc giờ dạy ổn định hơn, kể cả khi máy tiết kiệm pin\nMở nhanh, dùng được khi mất mạng',
     bankBin: '', bankAcc: '', bankHolder: '', memo: 'UNGHO PINLESSON',
     goals: [
-      { id: 'play', label: 'Phí đăng ký CH Play (1 lần)', amount: 650000, done: false },
-      { id: 'apple', label: 'Phí Apple Developer (mỗi năm)', amount: 2600000, done: false },
+      { id: 'play', label: 'CH Play', amount: 650000, done: false },
+      { id: 'apple', label: 'App Store', amount: 2600000, done: false },
     ],
     received: [], spent: [],
   },

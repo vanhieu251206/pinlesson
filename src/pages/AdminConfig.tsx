@@ -6,7 +6,7 @@ import { BANKS } from '@/lib/invoice'
 import { fmt, moneyInput, parseMoney } from '@/lib/money'
 import { today } from '@/lib/date'
 import { BannerView } from '@/components/Banner'
-import { DonateBody, goalProgress, sumOf } from '@/components/Donate'
+import { DonateBody, loadDonations, progressOf, sumOf, useDonationsPublic } from '@/components/Donate'
 import { Badge, Choice, Field, Section, Sheet, Switch, useToast } from '@/components/ui'
 
 /** Bản nháp của một nhóm cấu hình: sửa thoải mái, bấm Lưu mới gửi lên. */
@@ -45,7 +45,7 @@ export function AdminConfig() {
   return (
     <div className="grid items-start gap-4 md:grid-cols-2">
       <div className="space-y-4"><FeaturesCard /><BannerCard /></div>
-      <div className="space-y-4"><DonateCard /></div>
+      <div className="space-y-4"><DonationQueue /><DonateCard /></div>
     </div>
   )
 }
@@ -119,11 +119,12 @@ function DonateCard() {
   const d = useDraft('donate')
   const x = d.draft
   const [preview, setPreview] = useState(false)
-  const got = sumOf(x.received)
-  const prog = goalProgress(x.goals, got)
+  const pub = useDonationsPublic()
+  const got = sumOf(x.received) + pub.total
+  const prog = progressOf(x, pub)
   const setGoal = (id: string, p: Partial<AppConfig['donate']['goals'][number]>) => d.patch({ goals: x.goals.map((g) => (g.id === id ? { ...g, ...p } : g)) })
   return (
-    <Card title="Quỹ phát hành app" sub="Bật/tắt mục này ở phần Bật / tắt tính năng. Số đã nhận bạn tự nhập sau khi kiểm tra tài khoản.">
+    <Card title="Quỹ phát hành app" sub="Bật/tắt mục này ở phần Bật / tắt tính năng. Khoản chuyển qua app được cộng khi bạn xác nhận ở mục Ủng hộ chờ xác nhận.">
       <Field label="Tiêu đề"><input className="field" maxLength={60} value={x.title} onChange={(e) => d.patch({ title: e.target.value })} /></Field>
       <Field label="Lời nhắn"><textarea className="field min-h-28" maxLength={800} value={x.message} onChange={(e) => d.patch({ message: e.target.value })} /></Field>
       <Field label="Bản cài sẽ có thêm (mỗi dòng một ý)"><textarea className="field min-h-20" maxLength={600} value={x.perks} onChange={(e) => d.patch({ perks: e.target.value })} /></Field>
@@ -140,9 +141,9 @@ function DonateCard() {
       ))}
       <button className="btn btn-soft btn-sm" onClick={() => d.patch({ goals: [...x.goals, { id: rid(), label: '', amount: 0, done: false }] })}><Plus className="h-4 w-4" /> Thêm mục tiêu</button>
 
-      <div className="lbl !mb-0 pt-1">Đã nhận · {fmt(got)}</div>
-      <Ledger rows={x.received} onChange={(r) => d.patch({ received: r })} ph="Tên hiển thị (trống = Ẩn danh)" add="Thêm người ủng hộ" />
-      <p className="text-[12px] text-muted">Chỉ ghi tên khi người đó đồng ý hiện công khai.</p>
+      <div className="lbl !mb-0 pt-1">Đã nhận · {fmt(got)} <span className="font-normal">(qua app {fmt(pub.total)} + nhập tay {fmt(sumOf(x.received))})</span></div>
+      <Ledger rows={x.received} onChange={(r) => d.patch({ received: r })} ph="Tên hiển thị (trống = Ẩn danh)" add="Thêm khoản nhập tay" />
+      <p className="text-[12px] text-muted">Nhập tay cho tiền mặt hoặc khoản nhận ngoài app. Chỉ ghi tên khi người đó đồng ý hiện công khai.</p>
 
       <div className="lbl !mb-0 pt-1">Đã chi · {fmt(sumOf(x.spent))}</div>
       <Ledger rows={x.spent} onChange={(r) => d.patch({ spent: r })} ph="Phí CH Play 25 USD" add="Thêm khoản chi" />
@@ -156,11 +157,10 @@ function DonateCard() {
         <input className="field" inputMode="numeric" placeholder="Số tài khoản" value={x.bankAcc} onChange={(e) => d.patch({ bankAcc: e.target.value.replace(/\s/g, '') })} />
         <input className="field uppercase" placeholder="TÊN CHỦ TK" value={x.bankHolder} onChange={(e) => d.patch({ bankHolder: e.target.value.toUpperCase() })} />
       </div>
-      <Field label="Nội dung chuyển khoản gợi ý"><input className="field uppercase" maxLength={25} value={x.memo} onChange={(e) => d.patch({ memo: e.target.value.toUpperCase() })} /></Field>
 
       <button className="btn btn-ghost w-full" onClick={() => setPreview(true)}><Eye className="h-4 w-4" /> Xem như người dùng</button>
       <SaveBar {...d} />
-      <Sheet opened={preview} onClose={() => setPreview(false)} title={x.title}><DonateBody d={x} /></Sheet>
+      <Sheet opened={preview} onClose={() => setPreview(false)} title={x.title}><DonateBody d={x} preview /></Sheet>
     </Card>
   )
 }
@@ -217,5 +217,57 @@ export function AdminFeedback() {
         {!list.length && <div className="p-6 text-center text-muted">Không có góp ý nào</div>}
       </div>
     </div>
+  )
+}
+
+type Don = { id: number; code: string; name: string | null; email: string | null; avatar: string | null; alias: string | null; goal: string | null; amount: number; show_name: boolean; status: 'pending' | 'sent' | 'confirmed' | 'rejected'; created_at: string; sent_at: string | null; confirmed_at: string | null }
+const DON_LABEL = { sent: 'Chờ xác nhận', pending: 'Chưa bấm xong', confirmed: 'Đã xác nhận', rejected: 'Đã từ chối' } as const
+
+/** Hàng chờ ủng hộ: đối chiếu sao kê ngân hàng theo mã UH…, bấm Xác nhận để hiện trong danh sách công khai */
+function DonationQueue() {
+  const toast = useToast()
+  const goals = useConfig().donate.goals
+  const [rows, setRows] = useState<Don[] | null>(null)
+  const [err, setErr] = useState('')
+  const [tab, setTab] = useState<Don['status']>('sent')
+  const load = async () => {
+    const { data, error } = await supabase.rpc('admin_donations')
+    if (error) setErr(/does not exist|Could not find/.test(error.message) ? 'Chưa chạy supabase/donations.sql' : error.message)
+    else { setErr(''); setRows(data as Don[]) }
+  }
+  useEffect(() => { load() }, [])
+  const set = async (r: Don, status: Don['status']) => {
+    setRows((xs) => xs && xs.map((x) => (x.id === r.id ? { ...x, status } : x)))
+    const { error } = await supabase.rpc('admin_donation_set', { p_id: r.id, p_status: status })
+    if (error) { toast(error.message, 'err'); load() } else { loadDonations(); if (status === 'confirmed') toast('Đã xác nhận, tên đã hiện trong sao kê', 'ok') }
+  }
+  const n = (s: Don['status']) => rows?.filter((r) => r.status === s).length ?? 0
+  const list = rows?.filter((r) => r.status === tab) ?? []
+  const t = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '')
+  return (
+    <Card title={`Ủng hộ chờ xác nhận${n('sent') ? ' · ' + n('sent') : ''}`} sub="Mở sao kê ngân hàng, tìm đúng mã UH… và số tiền, rồi bấm Xác nhận.">
+      {err ? <p className="text-[14px] text-red-600">{err}</p> : !rows ? <LoaderCircle className="mx-auto h-6 w-6 animate-spin text-primary" /> : <>
+        <Choice value={tab} onChange={setTab} options={(['sent', 'pending', 'confirmed', 'rejected'] as const).map((s) => ({ v: s, label: `${DON_LABEL[s]} · ${n(s)}` }))} />
+        <div className="list">
+          {list.map((r) => (
+            <div key={r.id} className="space-y-1.5 p-3.5" data-testid="donation-item">
+              <div className="flex items-baseline gap-2">
+                <b className="tabular tracking-wider">{r.code}</b>
+                <span className="text-[12px] text-muted">{r.goal ? goals.find((g) => g.id === r.goal)?.label ?? 'mục tiêu đã xoá' : 'Góp chung'}</span>
+                <span className="flex-1 text-right text-[17px] font-bold tabular">{fmt(r.amount)}</span>
+              </div>
+              <div className="text-[13px] text-muted">{r.name || '—'}{r.show_name ? ' · công khai' : ` · ẩn danh${r.alias ? `, mật danh “${r.alias}”` : ''}`} · {r.email ?? 'tài khoản đã xoá'}</div>
+              <div className="text-[12px] text-muted">Tạo {t(r.created_at)}{r.sent_at ? ` · báo chuyển ${t(r.sent_at)}` : ''}{r.confirmed_at ? ` · xác nhận ${t(r.confirmed_at)}` : ''}</div>
+              <div className="flex gap-2 pt-0.5">
+                {r.status !== 'confirmed' && <button className="btn btn-primary btn-sm flex-1" onClick={() => set(r, 'confirmed')}><Check className="h-4 w-4" /> Xác nhận</button>}
+                {(r.status === 'sent' || r.status === 'pending') && <button className="btn btn-ghost btn-sm flex-1" onClick={() => set(r, 'rejected')}>Không thấy tiền</button>}
+                {(r.status === 'confirmed' || r.status === 'rejected') && <button className="btn btn-ghost btn-sm flex-1" onClick={() => set(r, 'sent')}>Đưa về chờ</button>}
+              </div>
+            </div>
+          ))}
+          {!list.length && <div className="p-5 text-center text-[14px] text-muted">Không có khoản nào</div>}
+        </div>
+      </>}
+    </Card>
   )
 }
