@@ -1,43 +1,21 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { LoaderCircle, RefreshCw, ShieldAlert } from 'lucide-react'
 import { supabase } from '@/lib/supabaseClient'
 import { type AUser, type Raw, activated, lastActive, summarize } from '@/lib/adminStats'
 import { Badge, Empty, Screen, Section, Segmented } from '@/components/ui'
-import { Research } from '@/pages/Research'
-import { AdminConfig, AdminFeedback } from '@/pages/AdminConfig'
 
-/** Dashboard quản trị: chỉ tài khoản có trong bảng admins mới xem được (kiểm tra ở hàm SQL admin_stats) */
-export default function Admin() {
-  const [raw, setRaw] = useState<Raw | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const [busy, setBusy] = useState(true)
-  const [tab, setTab] = useState<'overview' | 'research' | 'config' | 'feedback'>(() => (['research', 'config', 'feedback'] as const).find((t) => location.hash.includes(t)) ?? 'overview')
-  // tab đã mở thì giữ nguyên (chỉ ẩn), đổi qua lại không dựng lại + không tải lại dữ liệu
-  const [seen, setSeen] = useState(() => new Set([tab]))
-  const pick = (t: typeof tab) => { setTab(t); setSeen((x) => (x.has(t) ? x : new Set(x).add(t))) }
-  const keep = (t: typeof tab, el: ReactNode) => seen.has(t) && <div hidden={tab !== t}>{el}</div>
-  const load = useCallback(async () => {
-    setBusy(true); setErr(null)
-    if (import.meta.env.DEV && location.search.includes('demo')) { setRaw(demo()); setBusy(false); return }
-    const { data, error } = await supabase.rpc('admin_stats')
-    if (error) setErr(/forbidden/.test(error.message) ? 'forbidden' : error.message)
-    else setRaw(data as Raw)
-    setBusy(false)
-  }, [])
-  useEffect(() => { load() }, [load])
+// tab phụ tải code khi mở lần đầu → trang Tổng quan hiện nhanh hơn
+const Research = lazy(() => import('@/pages/Research').then((m) => ({ default: m.Research })))
+const AdminConfig = lazy(() => import('@/pages/AdminConfig').then((m) => ({ default: m.AdminConfig })))
+const AdminFeedback = lazy(() => import('@/pages/AdminConfig').then((m) => ({ default: m.AdminFeedback })))
+const CACHE = 'pinlesson.adminStats'
+const Wait = () => <div className="flex justify-center py-16"><LoaderCircle className="h-7 w-7 animate-spin text-primary" /></div>
 
-  const right = <button aria-label="Tải lại" className="btn btn-ghost btn-sm" disabled={busy} onClick={load}><RefreshCw className={'h-4 w-4 ' + (busy ? 'animate-spin' : '')} /></button>
-  if (err === 'forbidden') return <Screen title="Quản trị" back="/settings"><Empty icon={<ShieldAlert />} title="Không có quyền" text="Trang này chỉ dành cho quản trị viên." /></Screen>
-  if (err) return <Screen title="Quản trị" back="/settings" right={right}><div className="card text-[14px] text-red-600">Lỗi tải số liệu: {err}</div></Screen>
-  if (!raw) return <Screen title="Quản trị" back="/settings"><div className="flex justify-center py-16"><LoaderCircle className="h-7 w-7 animate-spin text-primary" /></div></Screen>
-
+function Overview({ raw }: { raw: Raw }) {
   const s = summarize(raw)
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) + '%' : '–')
   return (
-    <Screen title="Quản trị" sub="Số liệu người dùng Pinlesson" back="/settings" right={right} wide>
-      <div className="max-w-lg"><Segmented label="Trang quản trị" value={tab} onChange={pick} options={[{ v: 'overview', label: 'Tổng quan' }, { v: 'research', label: 'Nghiên cứu' }, { v: 'feedback', label: 'Góp ý' }, { v: 'config', label: 'Cấu hình' }]} /></div>
-      {keep('feedback', <AdminFeedback />)}{keep('config', <AdminConfig />)}{keep('research', <Research />)}
-      <div hidden={tab !== 'overview'} className="space-y-5">
+    <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label="Tài khoản" value={s.total} note={`+${s.new7} trong 7 ngày`} />
         <Tile label="Hoạt động 7 ngày" value={s.wau} note={`hôm nay ${s.dau}`} />
@@ -104,6 +82,40 @@ export default function Admin() {
           {!s.users.length && <div className="p-4 text-center text-muted">Chưa có ai đăng ký</div>}
         </div>
       </Section>
+    </>
+  )
+}
+
+/** Dashboard quản trị: chỉ tài khoản có trong bảng admins mới xem được (kiểm tra ở hàm SQL admin_stats) */
+export default function Admin() {
+  // hiện ngay số liệu lần trước (lưu trong phiên trình duyệt), tải bản mới ở nền
+  const [raw, setRaw] = useState<Raw | null>(() => { try { return JSON.parse(sessionStorage.getItem(CACHE) ?? 'null') } catch { return null } })
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [tab, setTab] = useState<'overview' | 'research' | 'config' | 'feedback'>(() => (['research', 'config', 'feedback'] as const).find((t) => location.hash.includes(t)) ?? 'overview')
+  // tab đã mở thì giữ nguyên (chỉ ẩn), đổi qua lại không dựng lại + không tải lại dữ liệu
+  const [seen, setSeen] = useState(() => new Set([tab]))
+  const pick = (t: typeof tab) => { setTab(t); setSeen((x) => (x.has(t) ? x : new Set(x).add(t))) }
+  const keep = (t: typeof tab, el: ReactNode) => seen.has(t) && <div hidden={tab !== t}><Suspense fallback={<Wait />}>{el}</Suspense></div>
+  const load = useCallback(async () => {
+    setBusy(true); setErr(null)
+    if (import.meta.env.DEV && location.search.includes('demo')) { setRaw(demo()); setBusy(false); return }
+    const { data, error } = await supabase.rpc('admin_stats')
+    if (error) setErr(/forbidden/.test(error.message) ? 'forbidden' : error.message)
+    else { setRaw(data as Raw); try { sessionStorage.setItem(CACHE, JSON.stringify(data)) } catch { /* đầy bộ nhớ: bỏ qua */ } }
+    setBusy(false)
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  const right = <button aria-label="Tải lại" className="btn btn-ghost btn-sm" disabled={busy} onClick={load}><RefreshCw className={'h-4 w-4 ' + (busy ? 'animate-spin' : '')} /></button>
+  if (err === 'forbidden') return <Screen title="Quản trị" back="/settings"><Empty icon={<ShieldAlert />} title="Không có quyền" text="Trang này chỉ dành cho quản trị viên." /></Screen>
+  if (err && !raw) return <Screen title="Quản trị" back="/settings" right={right}><div className="card text-[14px] text-red-600">Lỗi tải số liệu: {err}</div></Screen>
+  return (
+    <Screen title="Quản trị" sub="Số liệu người dùng Pinlesson" back="/settings" right={right} wide>
+      <div className="max-w-lg"><Segmented label="Trang quản trị" value={tab} onChange={pick} options={[{ v: 'overview', label: 'Tổng quan' }, { v: 'research', label: 'Nghiên cứu' }, { v: 'feedback', label: 'Góp ý' }, { v: 'config', label: 'Cấu hình' }]} /></div>
+      {keep('feedback', <AdminFeedback />)}{keep('config', <AdminConfig />)}{keep('research', <Research />)}
+      <div hidden={tab !== 'overview'} className="space-y-5">
+        {raw ? <Overview raw={raw} /> : <div className="flex justify-center py-16"><LoaderCircle className="h-7 w-7 animate-spin text-primary" /></div>}
       </div>
     </Screen>
   )

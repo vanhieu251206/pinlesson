@@ -15,6 +15,8 @@ language sql immutable set search_path = ''
 as $$ select case when jsonb_typeof(j) = 'array' then j else '[]'::jsonb end $$;
 
 /* ---------- admin_stats: bản an toàn (thay bản ở platform.sql) ---------- */
+-- Nhanh: nguồn + thiết bị của mọi người dùng tính 1 lượt (DISTINCT ON) thay vì quét events 2 lần cho mỗi người
+create index if not exists events_user_at on public.events (user_id, at) where user_id is not null;
 create or replace function public.admin_stats() returns jsonb
 language plpgsql security definer stable set search_path = ''
 as $$
@@ -30,10 +32,13 @@ begin
         public.jlen(d.data->'students') as students,
         (select count(*) from jsonb_array_elements(public.jarr(d.data->'sessions')) s where s->>'status' = 'done') as done,
         public.jlen(d.data->'payments') as payments,
-        (select e.src from public.events e where e.user_id = au.id and e.src is not null order by e.at limit 1) as src,
-        (select e.platform from public.events e where e.user_id = au.id and e.platform is not null order by e.at desc limit 1) as platform
+        fs.src, lp.platform
       from auth.users au
       left join public.pinlesson_db d on d.user_id = au.id
+      left join (select distinct on (e.user_id) e.user_id, e.src from public.events e
+        where e.user_id is not null and e.src is not null order by e.user_id, e.at) fs on fs.user_id = au.id
+      left join (select distinct on (e.user_id) e.user_id, e.platform from public.events e
+        where e.user_id is not null and e.platform is not null order by e.user_id, e.at desc) lp on lp.user_id = au.id
     ) u),
     'events', (select coalesce(jsonb_agg(x), '[]'::jsonb) from (
       select (e.at at time zone 'Asia/Ho_Chi_Minh')::date as day, e.name, coalesce(e.src, '') as src,
