@@ -22,6 +22,7 @@ alter table public.donations add column if not exists avatar text;  -- ảnh Goo
 alter table public.donations add column if not exists alias text;   -- mật danh tự đặt khi ẩn danh (trống = "Ẩn danh")
 alter table public.donations add column if not exists goal text;    -- nền tảng muốn góp (id mục tiêu trong Admin, vd play/apple); trống = góp chung
 alter table public.donations add column if not exists pledged bigint; -- số tiền lúc tạo lệnh, chỉ ghi khi Admin sửa số tiền
+alter table public.donations add column if not exists source text;   -- chỉ khoản Admin nhập tay: nhận qua đâu (Momo, tiền mặt…), KHÔNG công khai
 -- 'cancelled' = người dùng tự huỷ lệnh; Admin được sửa số tiền về mức chuyển thật (tối thiểu 1.000đ)
 alter table public.donations drop constraint if exists donations_status_check;
 alter table public.donations add constraint donations_status_check check (status in ('pending', 'sent', 'confirmed', 'rejected', 'cancelled'));
@@ -135,7 +136,7 @@ declare r jsonb;
 begin
   if not public.is_admin() then raise exception 'forbidden'; end if;
   select coalesce(jsonb_agg(x order by x.created_at desc), '[]'::jsonb) into r from (
-    select id, code, name, email, avatar, alias, goal, amount, pledged, show_name, status, created_at, sent_at, confirmed_at
+    select id, code, name, email, avatar, alias, goal, amount, pledged, source, show_name, status, created_at, sent_at, confirmed_at
     from public.donations order by created_at desc limit 500
   ) x;
   return r;
@@ -168,3 +169,46 @@ begin
 end $$;
 revoke all on function public.admin_donation_amount(bigint, bigint) from public, anon;
 grant execute on function public.admin_donation_amount(bigint, bigint) to authenticated;
+
+-- Admin: tự thêm người ủng hộ nhận ngoài app (Momo, tiền mặt, nền tảng khác…). Vào thẳng trạng thái đã xác nhận.
+-- p_anon = true: ẩn tên, p_name dùng làm mật danh (trống = "Ẩn danh"). p_at = ngày nhận (giờ VN).
+create or replace function public.admin_donation_add(p_name text, p_amount bigint, p_anon boolean default false, p_goal text default null, p_at date default null, p_source text default null) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  c text;
+  n text := nullif(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 60), '');
+  t timestamptz := coalesce((coalesce(p_at, (now() at time zone 'Asia/Ho_Chi_Minh')::date) + time '12:00') at time zone 'Asia/Ho_Chi_Minh', now());
+  r public.donations;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_amount is null or p_amount < 1000 or p_amount > 50000000 then raise exception 'Số tiền từ 1.000đ đến 50.000.000đ'; end if;
+  if not coalesce(p_anon, false) and n is null then raise exception 'Nhập tên, hoặc chọn Ẩn danh'; end if;
+  loop
+    c := 'TAY' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5));
+    exit when not exists (select 1 from public.donations where code = c);
+  end loop;
+  insert into public.donations (code, name, alias, goal, amount, show_name, status, source, created_at, sent_at, confirmed_at)
+  values (c,
+    case when coalesce(p_anon, false) then null else n end,
+    case when coalesce(p_anon, false) then left(n, 30) end,
+    case when p_goal ~ '^[a-z0-9_-]{1,40}$' then p_goal end,
+    p_amount, not coalesce(p_anon, false), 'confirmed',
+    coalesce(nullif(left(btrim(coalesce(p_source, '')), 60), ''), 'Nhập tay'), t, t, t)
+  returning * into r;
+  return jsonb_build_object('id', r.id, 'code', r.code);
+end $$;
+revoke all on function public.admin_donation_add(text, bigint, boolean, text, date, text) from public, anon;
+grant execute on function public.admin_donation_add(text, bigint, boolean, text, date, text) to authenticated;
+
+-- Admin: xoá hẳn khoản nhập tay (nhập nhầm). Khoản qua app không xoá được, chỉ Từ chối.
+create or replace function public.admin_donation_delete(p_id bigint) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  delete from public.donations where id = p_id and source is not null;
+  if not found then raise exception 'Chỉ xoá được khoản nhập tay'; end if;
+end $$;
+revoke all on function public.admin_donation_delete(bigint) from public, anon;
+grant execute on function public.admin_donation_delete(bigint) to authenticated;

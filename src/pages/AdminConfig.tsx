@@ -220,7 +220,7 @@ export function AdminFeedback() {
   )
 }
 
-type Don = { id: number; code: string; name: string | null; email: string | null; avatar: string | null; alias: string | null; goal: string | null; amount: number; pledged: number | null; show_name: boolean; status: 'pending' | 'sent' | 'confirmed' | 'rejected' | 'cancelled'; created_at: string; sent_at: string | null; confirmed_at: string | null }
+type Don = { id: number; code: string; name: string | null; email: string | null; avatar: string | null; alias: string | null; goal: string | null; amount: number; pledged: number | null; source: string | null; show_name: boolean; status: 'pending' | 'sent' | 'confirmed' | 'rejected' | 'cancelled'; created_at: string; sent_at: string | null; confirmed_at: string | null }
 const DON_LABEL = { sent: 'Chờ xác nhận', pending: 'Chưa bấm xong', confirmed: 'Đã xác nhận', rejected: 'Đã từ chối', cancelled: 'Người dùng huỷ' } as const
 
 /** Hàng chờ ủng hộ: đối chiếu sao kê ngân hàng theo mã UH…, bấm Xác nhận để hiện trong danh sách công khai */
@@ -230,6 +230,7 @@ function DonationQueue() {
   const [rows, setRows] = useState<Don[] | null>(null)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState<Don['status']>('sent')
+  const [adding, setAdding] = useState(false)
   const load = async () => {
     const { data, error } = await supabase.rpc('admin_donations')
     if (error) setErr(/does not exist|Could not find/.test(error.message) ? 'Chưa chạy supabase/donations.sql' : error.message)
@@ -252,12 +253,22 @@ function DonationQueue() {
     if (error) { toast(/Could not find/.test(error.message) ? 'Chạy lại supabase/donations.sql trước' : error.message, 'err'); load() }
     else { loadDonations(); toast('Đã sửa số tiền', 'ok') }
   }
+  const del = async (r: Don) => {
+    if (!confirm(`Xoá hẳn khoản nhập tay ${fmt(r.amount)} của ${r.name || r.alias || 'Ẩn danh'}?`)) return
+    setRows((xs) => xs && xs.filter((x) => x.id !== r.id))
+    const { error } = await supabase.rpc('admin_donation_delete', { p_id: r.id })
+    if (error) { toast(error.message, 'err'); load() } else loadDonations()
+  }
   const n = (s: Don['status']) => rows?.filter((r) => r.status === s).length ?? 0
   const list = rows?.filter((r) => r.status === tab) ?? []
   const t = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '')
   return (
     <Card title={`Ủng hộ chờ xác nhận${n('sent') ? ' · ' + n('sent') : ''}`} sub="Mở sao kê ngân hàng, tìm đúng mã UH… và số tiền, rồi bấm Xác nhận.">
       {err ? <p className="text-[14px] text-red-600">{err}</p> : !rows ? <LoaderCircle className="mx-auto h-6 w-6 animate-spin text-primary" /> : <>
+        <button className="btn btn-soft btn-sm w-full" onClick={() => setAdding(true)} data-testid="donation-add"><Plus className="h-4 w-4" /> Thêm người ủng hộ (nhận ngoài app)</button>
+        <Sheet opened={adding} onClose={() => setAdding(false)} title="Thêm người ủng hộ">
+          <AddDonor goals={goals} onDone={() => { setAdding(false); setTab('confirmed'); load(); loadDonations() }} />
+        </Sheet>
         <Choice value={tab} onChange={setTab} options={(['sent', 'pending', 'confirmed', 'rejected', 'cancelled'] as const).map((s) => ({ v: s, label: `${DON_LABEL[s]} · ${n(s)}` }))} />
         <div className="list">
           {list.map((r) => (
@@ -268,13 +279,14 @@ function DonationQueue() {
                 <button className="flex-1 text-right text-[17px] font-bold tabular" title="Sửa số tiền" onClick={() => editAmount(r)}>{fmt(r.amount)}</button>
               </div>
               {r.pledged != null && r.pledged !== r.amount && <div className="text-right text-[12px] text-amber-600">Lệnh tạo {fmt(r.pledged)}, đã sửa theo sao kê</div>}
-              <div className="text-[13px] text-muted">{r.name || '—'}{r.show_name ? ' · công khai' : ` · ẩn danh${r.alias ? `, mật danh “${r.alias}”` : ''}`} · {r.email ?? 'tài khoản đã xoá'}</div>
+              <div className="text-[13px] text-muted">{r.name || '—'}{r.show_name ? ' · công khai' : ` · ẩn danh${r.alias ? `, mật danh “${r.alias}”` : ''}`} · {r.source ? <b className="text-current">Nhập tay: {r.source}</b> : r.email ?? 'tài khoản đã xoá'}</div>
               <div className="text-[12px] text-muted">Tạo {t(r.created_at)}{r.sent_at ? ` · báo chuyển ${t(r.sent_at)}` : ''}{r.confirmed_at ? ` · xác nhận ${t(r.confirmed_at)}` : ''}</div>
               <div className="flex gap-2 pt-0.5">
                 {r.status !== 'confirmed' && <button className="btn btn-primary btn-sm flex-1" onClick={() => set(r, 'confirmed')}><Check className="h-4 w-4" /> Xác nhận</button>}
                 {(r.status === 'sent' || r.status === 'pending') && <button className="btn btn-ghost btn-sm flex-1" onClick={() => set(r, 'rejected')}>Không thấy tiền</button>}
                 {r.status !== 'pending' && r.status !== 'sent' && <button className="btn btn-ghost btn-sm flex-1" onClick={() => set(r, 'sent')}>Đưa về chờ</button>}
                 <button className="btn btn-ghost btn-sm" onClick={() => editAmount(r)}>Sửa tiền</button>
+                {r.source && <Del onClick={() => del(r)} />}
               </div>
             </div>
           ))}
@@ -282,5 +294,45 @@ function DonationQueue() {
         </div>
       </>}
     </Card>
+  )
+}
+
+/** Form Admin tự thêm người ủng hộ nhận ngoài app → vào thẳng sao kê (đã xác nhận) */
+function AddDonor({ goals, onDone }: { goals: AppConfig['donate']['goals']; onDone: () => void }) {
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const [anon, setAnon] = useState(false)
+  const [amount, setAmount] = useState(0)
+  const [goal, setGoal] = useState(goals.find((g) => !g.done)?.id ?? '')
+  const [at, setAt] = useState(today())
+  const [source, setSource] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ok = amount >= 1000 && (anon || name.trim())
+  const save = async () => {
+    setBusy(true)
+    const { error } = await supabase.rpc('admin_donation_add', { p_name: name, p_amount: amount, p_anon: anon, p_goal: goal || null, p_at: at || null, p_source: source })
+    setBusy(false)
+    if (error) toast(/Could not find/.test(error.message) ? 'Chạy lại supabase/donations.sql trước' : error.message, 'err')
+    else { toast('Đã thêm vào sao kê', 'ok'); onDone() }
+  }
+  return (
+    <div className="space-y-3">
+      <Choice value={anon ? 'anon' : 'pub'} onChange={(v) => setAnon(v === 'anon')} options={[{ v: 'pub', label: 'Công khai tên' }, { v: 'anon', label: 'Ẩn danh' }]} />
+      <Field label={anon ? 'Mật danh (tuỳ chọn, trống = Ẩn danh)' : 'Tên hiển thị'}>
+        <input className="field" maxLength={anon ? 30 : 60} value={name} onChange={(e) => setName(e.target.value)} placeholder={anon ? 'Ẩn danh' : 'Cô Lan, Thầy Minh…'} />
+      </Field>
+      <Field label="Số tiền"><Money value={amount} onChange={setAmount} /></Field>
+      {goals.length > 0 && (
+        <Field label="Góp cho">
+          <Choice value={goal} onChange={setGoal} options={[...goals.map((g) => ({ v: g.id, label: g.label })), { v: '', label: 'Góp chung' }]} />
+        </Field>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Ngày nhận"><input type="date" className="field" value={at} max={today()} onChange={(e) => setAt(e.target.value)} /></Field>
+        <Field label="Nhận qua (chỉ Admin thấy)"><input className="field" maxLength={60} value={source} onChange={(e) => setSource(e.target.value)} placeholder="Momo, tiền mặt…" /></Field>
+      </div>
+      <p className="text-[12px] text-muted">Chỉ ghi tên thật khi người đó đồng ý hiện công khai.</p>
+      <button className="btn btn-primary w-full" disabled={!ok || busy} onClick={save}><Plus className="h-4 w-4" /> Thêm vào sao kê</button>
+    </div>
   )
 }
