@@ -113,7 +113,7 @@ export function DonateRow() {
 }
 
 type Mine = { id: number; code: string; amount: number; status: 'pending' | 'sent' | 'confirmed'; created_at: string }
-type Pledge = { id: number; code: string; amount: number }
+type Pledge = { id: number; code: string; amount: number; status?: 'pending' | 'sent' }
 
 /** Tạo lệnh → hiện QR (đã có số tiền + mã) → "Tôi đã chuyển xong" */
 function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
@@ -127,6 +127,7 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
   const [alias, setAlias] = useState('')
   const me = useMe()
   const [pledge, setPledge] = useState<Pledge | null>(null)
+  const [last, setLast] = useState<Pledge | null>(null) // lệnh vừa báo chuyển, để mở lại nếu lỡ bấm
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [mine, setMine] = useState<Mine[]>([])
@@ -145,8 +146,16 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
   const sent = () => run(async () => {
     const { error } = await (await sb()).rpc('donate_mark_sent', { p_id: pledge!.id })
     if (error) throw new Error(error.message)
-    setDone(true); setPledge(null); loadMine()
+    setLast({ ...pledge!, status: 'sent' }); setDone(true); setPledge(null); loadMine()
   })
+  const cancel = () => {
+    if (!confirm(`Huỷ lệnh ủng hộ ${pledge!.code}? Nếu bạn đã chuyển tiền rồi thì đừng huỷ nhé.`)) return
+    run(async () => {
+      const { error } = await (await sb()).rpc('donate_cancel', { p_id: pledge!.id })
+      if (error) throw new Error(error.message.includes('function') ? 'Chưa huỷ được, thử lại sau nhé' : error.message)
+      setPledge(null); loadMine(); toast('Đã huỷ lệnh ủng hộ', 'ok')
+    })
+  }
 
   const pending = mine.filter((m) => m.status !== 'confirmed')
   const memo = pledge?.code ?? ''
@@ -157,6 +166,7 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
       <p className="text-[15px] font-semibold">Cảm ơn bạn rất nhiều!</p>
       <p className="text-[13px] text-muted">Mình sẽ đối chiếu sao kê ngân hàng và xác nhận trong 1–2 ngày. Sau đó {show ? 'tên bạn' : alias.trim() ? `mật danh “${alias.trim()}”` : 'khoản ủng hộ (Ẩn danh)'} sẽ hiện trong danh sách bên dưới.</p>
       <button className="text-[13px] font-semibold text-primary" onClick={() => setDone(false)}>Ủng hộ thêm</button>
+      {last && <button className="block w-full text-[12px] text-muted underline" onClick={() => { setDone(false); setPledge(last) }}>Lỡ bấm khi chưa chuyển? Mở lại mã</button>}
     </div>
   )
 
@@ -170,8 +180,13 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
       <button className="flex items-center gap-1.5 text-[14px]" onClick={() => copyText(memo, toast, 'Đã chép nội dung chuyển khoản')}>
         Nội dung: <b className="tabular tracking-wider">{memo}</b><Copy className="h-4 w-4 text-primary" /></button>
       <p className="text-[12px] text-muted">Nhớ giữ đúng nội dung <b>{memo}</b> để mình nhận ra khoản của bạn.</p>
-      <button className="btn btn-primary mt-1 w-full" disabled={busy} onClick={sent}><Check className="h-4 w-4" /> Tôi đã chuyển xong</button>
-      <button className="text-[13px] text-muted" disabled={busy} onClick={() => setPledge(null)}>Quay lại</button>
+      {pledge.status === 'sent'
+        ? <p className="w-full rounded-xl bg-amber-500/10 p-2 text-[12px] text-amber-700 dark:text-amber-300">Bạn đã báo chuyển lệnh này. Nếu chưa chuyển thì quét mã ở trên để chuyển, hoặc huỷ lệnh.</p>
+        : <button className="btn btn-primary mt-1 w-full" disabled={busy} onClick={sent}><Check className="h-4 w-4" /> Tôi đã chuyển xong</button>}
+      <div className="flex w-full justify-between pt-1">
+        <button className="text-[13px] text-muted" disabled={busy} onClick={() => setPledge(null)}>Quay lại</button>
+        <button className="text-[13px] text-red-600" disabled={busy} onClick={cancel} data-testid="donate-cancel">Huỷ lệnh này</button>
+      </div>
     </div>
   )
 
@@ -206,11 +221,13 @@ function PledgeBox({ d, preview }: { d: Donate; preview?: boolean }) {
       {pending.length > 0 && (
         <div className="space-y-1 border-t border-black/[.06] pt-2 dark:border-white/10">
           {pending.map((m) => (
-            <div key={m.id} className="flex items-center gap-2 text-[13px]">
+            <button key={m.id} type="button" className="flex w-full items-center gap-2 text-left text-[13px]" data-testid="donate-mine"
+              onClick={() => setPledge({ id: m.id, code: m.code, amount: m.amount, status: m.status === 'sent' ? 'sent' : 'pending' })}>
               <Clock className="h-3.5 w-3.5 text-amber-500" />
               <span className="flex-1">{fmt(m.amount)} · {m.code}</span>
               <span className="text-muted">{m.status === 'sent' ? 'Đang chờ xác nhận' : 'Chưa bấm chuyển xong'}</span>
-            </div>
+              <span className="text-primary">Mở mã</span>
+            </button>
           ))}
         </div>
       )}

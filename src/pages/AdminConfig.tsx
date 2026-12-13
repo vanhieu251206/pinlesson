@@ -220,8 +220,8 @@ export function AdminFeedback() {
   )
 }
 
-type Don = { id: number; code: string; name: string | null; email: string | null; avatar: string | null; alias: string | null; goal: string | null; amount: number; show_name: boolean; status: 'pending' | 'sent' | 'confirmed' | 'rejected'; created_at: string; sent_at: string | null; confirmed_at: string | null }
-const DON_LABEL = { sent: 'Chờ xác nhận', pending: 'Chưa bấm xong', confirmed: 'Đã xác nhận', rejected: 'Đã từ chối' } as const
+type Don = { id: number; code: string; name: string | null; email: string | null; avatar: string | null; alias: string | null; goal: string | null; amount: number; pledged: number | null; show_name: boolean; status: 'pending' | 'sent' | 'confirmed' | 'rejected' | 'cancelled'; created_at: string; sent_at: string | null; confirmed_at: string | null }
+const DON_LABEL = { sent: 'Chờ xác nhận', pending: 'Chưa bấm xong', confirmed: 'Đã xác nhận', rejected: 'Đã từ chối', cancelled: 'Người dùng huỷ' } as const
 
 /** Hàng chờ ủng hộ: đối chiếu sao kê ngân hàng theo mã UH…, bấm Xác nhận để hiện trong danh sách công khai */
 function DonationQueue() {
@@ -241,27 +241,40 @@ function DonationQueue() {
     const { error } = await supabase.rpc('admin_donation_set', { p_id: r.id, p_status: status })
     if (error) { toast(error.message, 'err'); load() } else { loadDonations(); if (status === 'confirmed') toast('Đã xác nhận, tên đã hiện trong sao kê', 'ok') }
   }
+  const editAmount = async (r: Don) => {
+    const raw = prompt(`Số tiền thật nhận được cho ${r.code} (theo sao kê):`, String(r.amount))
+    if (raw == null) return
+    const amount = parseMoney(raw)
+    if (!amount || amount < 1000) { toast('Số tiền không hợp lệ', 'err'); return }
+    if (amount === r.amount) return
+    setRows((xs) => xs && xs.map((x) => (x.id === r.id ? { ...x, amount, pledged: x.pledged ?? x.amount } : x)))
+    const { error } = await supabase.rpc('admin_donation_amount', { p_id: r.id, p_amount: amount })
+    if (error) { toast(/Could not find/.test(error.message) ? 'Chạy lại supabase/donations.sql trước' : error.message, 'err'); load() }
+    else { loadDonations(); toast('Đã sửa số tiền', 'ok') }
+  }
   const n = (s: Don['status']) => rows?.filter((r) => r.status === s).length ?? 0
   const list = rows?.filter((r) => r.status === tab) ?? []
   const t = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '')
   return (
     <Card title={`Ủng hộ chờ xác nhận${n('sent') ? ' · ' + n('sent') : ''}`} sub="Mở sao kê ngân hàng, tìm đúng mã UH… và số tiền, rồi bấm Xác nhận.">
       {err ? <p className="text-[14px] text-red-600">{err}</p> : !rows ? <LoaderCircle className="mx-auto h-6 w-6 animate-spin text-primary" /> : <>
-        <Choice value={tab} onChange={setTab} options={(['sent', 'pending', 'confirmed', 'rejected'] as const).map((s) => ({ v: s, label: `${DON_LABEL[s]} · ${n(s)}` }))} />
+        <Choice value={tab} onChange={setTab} options={(['sent', 'pending', 'confirmed', 'rejected', 'cancelled'] as const).map((s) => ({ v: s, label: `${DON_LABEL[s]} · ${n(s)}` }))} />
         <div className="list">
           {list.map((r) => (
             <div key={r.id} className="space-y-1.5 p-3.5" data-testid="donation-item">
               <div className="flex items-baseline gap-2">
                 <b className="tabular tracking-wider">{r.code}</b>
                 <span className="text-[12px] text-muted">{r.goal ? goals.find((g) => g.id === r.goal)?.label ?? 'mục tiêu đã xoá' : 'Góp chung'}</span>
-                <span className="flex-1 text-right text-[17px] font-bold tabular">{fmt(r.amount)}</span>
+                <button className="flex-1 text-right text-[17px] font-bold tabular" title="Sửa số tiền" onClick={() => editAmount(r)}>{fmt(r.amount)}</button>
               </div>
+              {r.pledged != null && r.pledged !== r.amount && <div className="text-right text-[12px] text-amber-600">Lệnh tạo {fmt(r.pledged)}, đã sửa theo sao kê</div>}
               <div className="text-[13px] text-muted">{r.name || '—'}{r.show_name ? ' · công khai' : ` · ẩn danh${r.alias ? `, mật danh “${r.alias}”` : ''}`} · {r.email ?? 'tài khoản đã xoá'}</div>
               <div className="text-[12px] text-muted">Tạo {t(r.created_at)}{r.sent_at ? ` · báo chuyển ${t(r.sent_at)}` : ''}{r.confirmed_at ? ` · xác nhận ${t(r.confirmed_at)}` : ''}</div>
               <div className="flex gap-2 pt-0.5">
                 {r.status !== 'confirmed' && <button className="btn btn-primary btn-sm flex-1" onClick={() => set(r, 'confirmed')}><Check className="h-4 w-4" /> Xác nhận</button>}
                 {(r.status === 'sent' || r.status === 'pending') && <button className="btn btn-ghost btn-sm flex-1" onClick={() => set(r, 'rejected')}>Không thấy tiền</button>}
-                {(r.status === 'confirmed' || r.status === 'rejected') && <button className="btn btn-ghost btn-sm flex-1" onClick={() => set(r, 'sent')}>Đưa về chờ</button>}
+                {r.status !== 'pending' && r.status !== 'sent' && <button className="btn btn-ghost btn-sm flex-1" onClick={() => set(r, 'sent')}>Đưa về chờ</button>}
+                <button className="btn btn-ghost btn-sm" onClick={() => editAmount(r)}>Sửa tiền</button>
               </div>
             </div>
           ))}

@@ -21,6 +21,12 @@ create table if not exists public.donations (
 alter table public.donations add column if not exists avatar text;  -- ảnh Google, chỉ hiện khi công khai
 alter table public.donations add column if not exists alias text;   -- mật danh tự đặt khi ẩn danh (trống = "Ẩn danh")
 alter table public.donations add column if not exists goal text;    -- nền tảng muốn góp (id mục tiêu trong Admin, vd play/apple); trống = góp chung
+alter table public.donations add column if not exists pledged bigint; -- số tiền lúc tạo lệnh, chỉ ghi khi Admin sửa số tiền
+-- 'cancelled' = người dùng tự huỷ lệnh; Admin được sửa số tiền về mức chuyển thật (tối thiểu 1.000đ)
+alter table public.donations drop constraint if exists donations_status_check;
+alter table public.donations add constraint donations_status_check check (status in ('pending', 'sent', 'confirmed', 'rejected', 'cancelled'));
+alter table public.donations drop constraint if exists donations_amount_check;
+alter table public.donations add constraint donations_amount_check check (amount between 1000 and 50000000);
 create index if not exists donations_status_idx on public.donations (status, created_at desc);
 create index if not exists donations_user_idx on public.donations (user_id, created_at desc);
 
@@ -75,13 +81,25 @@ end $$;
 revoke all on function public.donate_mark_sent(bigint) from public, anon;
 grant execute on function public.donate_mark_sent(bigint) to authenticated;
 
+-- Người dùng: huỷ lệnh của mình khi chưa được xác nhận (kể cả lỡ bấm "đã chuyển xong" khi chưa chuyển)
+create or replace function public.donate_cancel(p_id bigint) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.donations set status = 'cancelled'
+  where id = p_id and user_id = auth.uid() and status in ('pending', 'sent');
+  if not found then raise exception 'Lệnh này đã được xác nhận hoặc không còn, không huỷ được'; end if;
+end $$;
+revoke all on function public.donate_cancel(bigint) from public, anon;
+grant execute on function public.donate_cancel(bigint) to authenticated;
+
 -- Người dùng: xem các lệnh gần đây của mình (để biết đang chờ xác nhận hay đã nhận)
 create or replace function public.my_donations() returns jsonb
 language sql security definer stable set search_path = ''
 as $$
   select coalesce(jsonb_agg(x order by x.created_at desc), '[]'::jsonb) from (
     select id, code, amount, status, created_at from public.donations
-    where user_id = auth.uid() and status <> 'rejected' order by created_at desc limit 10
+    where user_id = auth.uid() and status in ('pending', 'sent', 'confirmed') order by created_at desc limit 10
   ) x
 $$;
 revoke all on function public.my_donations() from public, anon;
@@ -117,7 +135,7 @@ declare r jsonb;
 begin
   if not public.is_admin() then raise exception 'forbidden'; end if;
   select coalesce(jsonb_agg(x order by x.created_at desc), '[]'::jsonb) into r from (
-    select id, code, name, email, avatar, alias, goal, amount, show_name, status, created_at, sent_at, confirmed_at
+    select id, code, name, email, avatar, alias, goal, amount, pledged, show_name, status, created_at, sent_at, confirmed_at
     from public.donations order by created_at desc limit 500
   ) x;
   return r;
@@ -138,3 +156,15 @@ begin
 end $$;
 revoke all on function public.admin_donation_set(bigint, text) from public, anon;
 grant execute on function public.admin_donation_set(bigint, text) to authenticated;
+
+-- Admin: sửa số tiền theo sao kê thật (người dùng chuyển lệch so với lệnh). Giữ số gốc ở cột pledged.
+create or replace function public.admin_donation_amount(p_id bigint, p_amount bigint) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_amount is null or p_amount < 1000 or p_amount > 50000000 then raise exception 'Số tiền từ 1.000đ đến 50.000.000đ'; end if;
+  update public.donations set pledged = coalesce(pledged, amount), amount = p_amount where id = p_id;
+end $$;
+revoke all on function public.admin_donation_amount(bigint, bigint) from public, anon;
+grant execute on function public.admin_donation_amount(bigint, bigint) to authenticated;
