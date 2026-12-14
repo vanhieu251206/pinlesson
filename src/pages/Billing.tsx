@@ -49,7 +49,7 @@ export default function Billing() {
         <button className="font-semibold" onClick={() => setMonth(monthOf(t))}>{fmtMonth(month)}</button>
         <button aria-label="Tháng sau" className="btn btn-ghost !min-h-10 !px-2.5" onClick={() => setMonth(addMonths(month, 1))}><ChevronRight className="h-5 w-5" /></button>
       </div>
-      <div className="hero rounded-[24px] p-5 text-white">
+      <div className="hero rounded-2xl p-5 text-white">
         <div className="text-[13px] text-white/80">Học phí phát sinh</div>
         <div className="text-[32px] leading-tight font-bold"><Money value={sum.earned} /></div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-white transition-all" style={{ width: `${pct}%` }} /></div>

@@ -30,7 +30,7 @@ function Welcome() {
   return (
     <div className="h-full overflow-y-auto bg-[var(--bg)]" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <main className="mx-auto flex min-h-full max-w-md flex-col justify-center px-6 py-10">
-        <img src={base + 'icon-192.png'} alt="" className="mx-auto h-20 w-20 rounded-[22px] shadow-lg shadow-primary/20" />
+        <img src={base + 'icon-192.png'} alt="" className="mx-auto h-20 w-20 rounded-[22px] shadow-md" />
         <h1 className="mt-5 text-center text-[30px] leading-tight font-bold">Pinlesson</h1>
         <p className="mt-1 text-center text-[16px] text-muted">Sổ ghi buổi dạy và học phí cho gia sư dạy kèm</p>
 

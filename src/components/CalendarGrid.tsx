@@ -8,7 +8,7 @@ import { isLive } from '@/components/SessionRow'
 import { groupByTime, groupStatus } from '@/lib/schedule'
 
 /** Màu ô "lớp" (nhiều bé từ nhiều nhà học chung giờ) */
-const GROUP_COLOR = '#4f46e5'
+const GROUP_COLOR = '#0b3a4f'
 
 const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
 const pad = (n: number) => String(n).padStart(2, '0')

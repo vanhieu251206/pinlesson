@@ -103,7 +103,7 @@ export default function FamilyPage() {
       </div>
 
       {mk !== 0 && (
-        <div className="flex items-center gap-3 rounded-[20px] bg-amber-500/12 p-4">
+        <div className="flex items-center gap-3 rounded-2xl bg-amber-500/12 p-4">
           <span className="flex-1 text-[15px]">{mk > 0 ? <>Còn nợ <b>{mk} buổi dạy bù</b></> : <>Đã dạy bù dư {-mk} buổi</>}</span>
           {mk > 0 && <button className="btn btn-primary btn-sm" onClick={() => setAdding('makeup')}>Xếp buổi bù</button>}
         </div>

@@ -324,7 +324,7 @@ export function DonorsCard({ onOpen }: { onOpen: () => void }) {
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3)
   const hide = () => { try { localStorage.setItem(DONORS_HIDDEN, String(count)) } catch { /* bỏ qua */ } setHidden(count) }
   return (
-    <div className="card space-y-3" data-testid="donors-card">
+    <div className="nudge card space-y-3" data-testid="donors-card">
       <div className="flex items-center gap-2">
         <HandHeart className="h-5 w-5 shrink-0 text-primary" />
         <b className="flex-1 text-[15px]">Người ủng hộ Pinlesson{count ? ` · ${count}` : ''}</b>

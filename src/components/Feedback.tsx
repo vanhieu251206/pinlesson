@@ -95,7 +95,7 @@ export function FeedbackNudge() {
   return (
     <>
       {eligible && !hidden && (
-        <div className="card flex items-center gap-3" data-testid="feedback-nudge">
+        <div className="nudge card flex items-center gap-3" data-testid="feedback-nudge">
           <MessageSquareHeart className="h-6 w-6 shrink-0 text-primary" />
           <div className="min-w-0 flex-1 text-[14px]"><b className="block">Bạn dùng Pinlesson được 2 tuần rồi</b><span className="text-muted">Góp ý trong 30 giây để app hợp với bạn hơn?</span></div>
           <div className="flex shrink-0 flex-col gap-1">

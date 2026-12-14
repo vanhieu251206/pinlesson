@@ -169,7 +169,7 @@ function Heat({ heat }: { heat: number[][] }) {
               {hours.map((h) => {
                 const n = heat[d][h]
                 return <td key={h} title={`${WD[d]} ${h}h: ${n} khung lịch`} className="h-7 w-7 rounded-[4px] text-center text-[10px] font-semibold tabular"
-                  style={{ background: n ? `rgb(79 70 229 / ${0.15 + 0.85 * (n / max)})` : 'rgb(127 127 127 / .08)', color: n / max > 0.5 ? '#fff' : undefined }}>{n || ''}</td>
+                  style={{ background: n ? `rgb(14 90 114 / ${0.15 + 0.85 * (n / max)})` : 'rgb(127 127 127 / .08)', color: n / max > 0.5 ? '#fff' : undefined }}>{n || ''}</td>
               })}
             </tr>
           ))}

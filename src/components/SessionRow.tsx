@@ -40,7 +40,7 @@ export function SessionRow({ s, onOpen, showDate, quick = true }: { s: Session; 
   return (
     <div className={'card relative flex items-center gap-3 !p-0 transition ' + (s.status === 'cancelled' ? 'opacity-70' : '')}>
       <button onClick={() => onOpen(s.id)} data-testid="session-row" aria-label={`${kidNames} · ${fam?.name} ${s.start}`}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-[20px] py-3 pl-3 text-left active:bg-black/[.03] dark:active:bg-white/5">
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pl-3 text-left active:bg-black/[.03] dark:active:bg-white/5">
         <span className="w-1 self-stretch rounded-full" style={{ background: c }} />
         <span className="w-[52px] shrink-0 whitespace-nowrap tabular">
           {showDate && <span className="block text-[11px] font-medium text-muted">{showDate}</span>}

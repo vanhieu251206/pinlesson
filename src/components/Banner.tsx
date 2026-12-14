@@ -16,7 +16,7 @@ export function BannerView({ b, onClose }: { b: B; onClose?: () => void }) {
   const link = ext || b.link.startsWith('#/') ? b.link : '' // chặn javascript:… và link lạ
   const [bg, fg] = TONE[b.tone] ?? TONE.info
   return (
-    <div className={'flex items-start gap-3 rounded-[20px] p-3.5 ' + bg} data-testid="banner">
+    <div className={'nudge flex items-start gap-3 rounded-2xl p-3.5 ' + bg} data-testid="banner">
       <Megaphone className={'mt-0.5 h-5 w-5 shrink-0 ' + fg} />
       <div className="min-w-0 flex-1 text-[14px]">
         <p className="whitespace-pre-line">{b.text}</p>

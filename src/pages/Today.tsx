@@ -134,19 +134,20 @@ export default function Today() {
 
   return (
     <Screen title={greet()} sub={`${WD_FULL[now.getDay()]}, ${fmtDay(t).slice(4)} · ${todays.length ? `${todays.length} buổi hôm nay` : 'Hôm nay không có lịch'}`}>
-      <Link to="/stats" className="hero block rounded-[24px] p-5 text-white">
+      <Link to="/stats" className="hero block rounded-2xl p-5 text-white">
         <div className="flex items-center justify-between text-[13px] text-white/80"><span>Thu nhập tháng {Number(t.slice(5, 7))}</span><span className="flex items-center gap-0.5">Thống kê <ChevronRight className="h-4 w-4" /></span></div>
         <div className="text-[34px] leading-tight font-bold"><Money value={sum.earned} /></div>
-        <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-white/12 p-2.5 text-[12px]">
+        <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-white/12 p-2.5 text-[12px]">
           <span><span className="block text-white/70">Buổi đã dạy</span><b className="text-[15px]">{sum.sessions}</b></span>
           <span><span className="block text-white/70">Đã thu</span><b className="text-[15px]">{short(sum.collected)}</b></span>
           <span><span className="block text-white/70">Còn phải thu</span><b className="text-[15px]">{short(sum.outstanding)}</b></span>
         </div>
       </Link>
 
-      <DonorsCard onOpen={() => nav('/settings?donate')} />
+      {/* Lời nhắc: chỉ hiện 1 cái đầu tiên (.nudge ~ .nudge ẩn), ưu tiên thông báo > góp ý > ủng hộ */}
       <AnnounceBanner />
       <FeedbackNudge />
+      <DonorsCard onOpen={() => nav('/settings?donate')} />
 
       {setupLeft.length > 0 && (
         <div className="card">

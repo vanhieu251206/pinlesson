@@ -94,8 +94,8 @@ export const LinkBtn = ({ children, onClick }: { children: ReactNode; onClick: (
 export function Empty({ icon, title, text, children }: { icon: ReactNode; title?: string; text: string; children?: ReactNode }) {
   return (
     <div className="fade-up flex flex-col items-center px-6 py-10 text-center">
-      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[22px] bg-primary/10 text-primary [&>svg]:h-8 [&>svg]:w-8">{icon}</div>
-      {title && <h3 className="mb-1 text-[18px] font-semibold">{title}</h3>}
+      <div className="mb-3 text-primary [&>svg]:h-10 [&>svg]:w-10 [&>svg]:stroke-[1.5]">{icon}</div>
+      {title && <h2 className="mb-1 text-[18px] font-semibold">{title}</h2>}
       <p className="max-w-xs text-[15px] text-muted">{text}</p>
       {children}
     </div>
@@ -112,7 +112,8 @@ export function Badge({ tone = 'gray', children }: { tone?: 'gray' | 'green' | '
 }
 
 /* ---------------- Avatar ---------------- */
-const COLORS = ['#4f46e5', '#0e9f6e', '#e8900c', '#e5484d', '#8b5cf6', '#db2777', '#0d9488', '#2563eb']
+// Đủ đậm để chữ trắng trên ô lịch và chữ màu trên nền nhạt đạt tương phản ≥ 4.5:1
+const COLORS = ['#0e5a72', '#047857', '#b45309', '#be185d', '#6d28d9', '#1d4ed8', '#4d7c0f', '#a21caf']
 export function colorOf(s: string) {
   let h = 0
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0
@@ -308,7 +309,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <span className="flex-1">{t.text}</span>
             {t.undo && (
               <button onClick={() => { t.undo!(); haptic(); setItems((x) => x.filter((y) => y.id !== t.id)) }}
-                className="rounded-xl px-3 py-1.5 font-semibold text-indigo-300 active:bg-white/10">Hoàn tác</button>
+                className="rounded-xl px-3 py-1.5 font-semibold text-[#7cc4d6] active:bg-white/10">Hoàn tác</button>
             )}
           </div>
         ))}
