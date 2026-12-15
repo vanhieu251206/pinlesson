@@ -72,6 +72,8 @@ export function countText(lines: Line[]) {
   return total ? `${total} buổi` + (parts.length > 1 ? ' · ' + parts.join(' · ') : '') : ''
 }
 
+/** " · Toán" khi buổi có ghi môn */
+const subj = (s: Session) => (s.subject ? ' · ' + s.subject : '')
 const kShort = (n: number) => (n % 1000 === 0 ? n / 1000 + 'k' : n.toLocaleString('vi-VN'))
 /** Giá từng bé có mặt (chỉ ghi khi buổi có từ 2 bé) */
 function kidDetail(s: Session, nameOf: (id: string) => string, all = false) {
@@ -100,7 +102,7 @@ export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, m
     }
     const present = s.attendees.filter((a) => a.present).map((a) => nameOf(a.studentId))
     const lateAbs = s.attendees.filter((a) => !a.present && a.absentFee)
-    let label = present.join(' + ') || 'Vắng'
+    let label = (present.join(' + ') || 'Vắng') + subj(s)
     if (s.kind === 'makeup') label += ' (dạy bù)'
     if (s.kind === 'extra') label += ' (học thêm)'
     if (s.kind === 'trial') label += ' (học thử)'
@@ -127,7 +129,7 @@ export function advanceLines(db: BDB, fam: Family, month: string, asOf = today()
   }
   ss = [...ss].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
   const nameOf = namer(db.students)
-  const kinds = (x: Session) => (x.kind === 'makeup' ? ' (dạy bù)' : x.kind === 'extra' ? ' (học thêm)' : x.kind === 'trial' ? ' (học thử)' : '')
+  const kinds = (x: Session) => subj(x) + (x.kind === 'makeup' ? ' (dạy bù)' : x.kind === 'extra' ? ' (học thêm)' : x.kind === 'trial' ? ' (học thử)' : '')
   return ss.map((x): Line => {
     const base = { date: x.date, time: x.start, sessionId: x.id.length > 1 ? x.id : undefined }
     if (x.status === 'planned') {
@@ -135,7 +137,7 @@ export function advanceLines(db: BDB, fam: Family, month: string, asOf = today()
     }
     const amt = sessionCharge(x)
     if (x.status === 'cancelled') {
-      return { ...base, status: 'cancelled', label: x.attendees.map((a) => nameOf(a.studentId)).join(' + '), amount: amt,
+      return { ...base, status: 'cancelled', label: x.attendees.map((a) => nameOf(a.studentId)).join(' + ') + subj(x), amount: amt,
         note: amt ? 'nghỉ đột xuất, vẫn tính phí' : 'nghỉ, không tính' }
     }
     const present = x.attendees.filter((a) => a.present).map((a) => nameOf(a.studentId))

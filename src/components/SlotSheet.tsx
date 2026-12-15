@@ -19,7 +19,9 @@ export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: 
   const confirm = useConfirm()
   const kids = db.students.filter((s) => s.familyId === fam.id && s.status === 'active')
   const init = (): Slot => slot ? structuredClone(slot) : {
-    id: newId(), familyId: fam.id, weekday: 1, start: '18:00', minutes: 90, from: today(),
+    // nhà chưa có buổi nào: mặc định tính từ ngày 1 tháng này (thường bắt đầu dùng app khi đã dạy được vài buổi)
+    id: newId(), familyId: fam.id, weekday: 1, start: '18:00', minutes: 90,
+    from: db.sessions.some((x) => x.familyId === fam.id) ? today() : today().slice(0, 8) + '01',
     members: kids.length === 1 ? [{ studentId: kids[0].id, fee: kids[0].fee }] : [],
   }
   const [s, setS] = useState<Slot>(init)
@@ -46,7 +48,8 @@ export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: 
     // trùng đúng giờ bắt đầu + thời lượng = học chung lớp (hiện chung 1 ô trên lịch); lệch giờ mà chồng nhau mới là trùng lịch
     if (clash && clash.start === s.start && clash.minutes === s.minutes) toast(`Học chung giờ với ${clashName}: trên lịch sẽ hiện chung 1 lớp`, 'ok')
     else if (clash) toast(`Lưu ý: trùng giờ với ${clashName} (${dayLabel(clash.weekday)} ${clash.start})`, 'err')
-    const past = slot ? saveSlot(s) : list.flatMap((d) => saveSlot({ ...s, id: newId(), weekday: d, members: s.members.map((m) => ({ ...m })) }))
+    const clean: Slot = { ...s, subject: s.subject?.trim() || undefined }
+    const past = slot ? saveSlot(clean) : list.flatMap((d) => saveSlot({ ...clean, id: newId(), weekday: d, members: s.members.map((m) => ({ ...m })) }))
     toast(slot ? 'Đã đổi lịch, các buổi sắp tới đã cập nhật' : `Đã thêm lịch ${list.map(dayLabel).join(', ')} lúc ${s.start}`)
     onClose()
     // bắt đầu từ ngày đã qua: hỏi chốt nhanh các buổi đã qua thay vì bắt chốt từng buổi
@@ -89,8 +92,11 @@ export function SlotSheet({ fam, slot, opened, onClose }: { fam: Family; slot?: 
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Giờ bắt đầu"><input type="time" className="field" value={s.start} onChange={(e) => set({ start: e.target.value })} /></Field>
-          <Field label="Áp dụng từ ngày"><input type="date" className="field" value={s.from} onChange={(e) => set({ from: e.target.value })} /></Field>
+          <Field label="Bắt đầu dạy từ"><input type="date" className="field" value={s.from} onChange={(e) => set({ from: e.target.value })} /></Field>
         </div>
+        <Field label="Môn (không bắt buộc)" hint="1 bé học nhiều môn: mỗi môn thêm 1 lịch riêng, giá riêng">
+          <input className="field" value={s.subject || ''} onChange={(e) => set({ subject: e.target.value || undefined })} placeholder={kids.find((k) => mem(k.id))?.subject || 'VD: Toán'} />
+        </Field>
         <Field label="Thời lượng"><Choice value={s.minutes} onChange={(v) => set({ minutes: v })} options={[60, 90, 120, 150].map((d) => ({ v: d, label: fmtDur(d) }))} /></Field>
         <Field label="Bé học trong khung này">
           <div className="space-y-2">

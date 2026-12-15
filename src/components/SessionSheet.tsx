@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarClock, Check, LoaderCircle, MapPin, RotateCcw, Trash2, Wifi, X } from 'lucide-react'
 import type { Attendee, CancelReason, Session } from '@/data/types'
 import { useDB } from '@/data/store'
-import { cancelSession, deleteSession, markDone, moveSession, reopenSession, saveLog, setFamilyLocation, suggestCancel, withUndo } from '@/data/actions'
+import { canDelete, cancelSession, deleteSession, markDone, moveSession, reopenSession, saveLog, setFamilyLocation, suggestCancel, withUndo } from '@/data/actions'
 import { REASON_LABEL, noticeReason, pctOf, sessionCharge } from '@/lib/billing'
 import { QUICK_TAGS } from '@/lib/insights'
 import { addMinutes, fmtDay, fmtDur, today } from '@/lib/date'
@@ -71,7 +71,7 @@ function Body({ s, onClose }: { s: Session; onClose: () => void }) {
 
   const head = (
     <div className="pb-3 text-center">
-      <div className="text-[19px] font-bold">{fam.name}</div>
+      <div className="text-[19px] font-bold">{fam.name}{s.subject && <span className="font-semibold text-muted"> · {s.subject}</span>}</div>
       <div className="text-[14px] text-muted">
         {fmtDay(s.date)} · {s.start}–{addMinutes(s.start, s.minutes)}
         {s.date !== s.slotDate && s.slotDate && <> · dời từ {fmtDay(s.slotDate)}</>}
@@ -217,10 +217,10 @@ function Body({ s, onClose }: { s: Session; onClose: () => void }) {
         </>
       )}
 
-      {!s.slotId && (
+      {canDelete(db, s) && (
         <button className="btn btn-danger btn-sm w-full" onClick={async () => {
-          if (await confirm({ title: 'Xoá buổi này?', text: 'Buổi ngoài lịch sẽ bị xoá hẳn.', ok: 'Xoá', danger: true })) { deleteSession(s.id); onClose() }
-        }}><Trash2 className="h-4 w-4" /> Xoá buổi ngoài lịch</button>
+          if (await confirm({ title: 'Xoá buổi này?', text: 'Buổi này sẽ bị xoá hẳn.', ok: 'Xoá', danger: true })) { deleteSession(s.id); onClose() }
+        }}><Trash2 className="h-4 w-4" /> Xoá buổi này</button>
       )}
     </div>
   )

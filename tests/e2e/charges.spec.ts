@@ -3,12 +3,13 @@ import { expect, test } from '@playwright/test'
 test('khoản phát sinh + sửa khoản tiền đã ghi trên phiếu học phí', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Thêm học sinh' }).click()
-  await page.getByLabel('Xưng hô phụ huynh').fill('chị Linh')
-  await page.getByLabel('Tên bé 1').fill('Tuệ Mẫn')
-  await page.getByLabel('Học phí/buổi của Tuệ Mẫn').fill('150k')
-  await page.getByRole('button', { name: /Theo buổi, thu cuối kỳ/ }).click()
-  await page.getByRole('button', { name: 'Thêm nhà học sinh' }).click()
-  await expect(page.getByRole('heading', { name: 'Nhà chị Linh' })).toBeVisible()
+  await page.getByLabel('Xưng hô').fill('chị Linh')
+  await page.getByLabel('Tên học sinh').fill('Tuệ Mẫn')
+  await page.getByLabel('Học phí mỗi buổi').fill('150k')
+  await page.getByText('Tuỳ chọn khác', { exact: true }).click()
+  await page.getByRole('button', { name: /Thu cuối kỳ/ }).click()
+  await page.getByRole('button', { name: 'Lưu học sinh' }).click()
+  await expect(page.getByRole('heading', { name: 'Tuệ Mẫn' })).toBeVisible()
   await page.screenshot({ path: 'test-results/charges-family.png' })
 
   // Thêm khoản phát sinh từ trang Nhà

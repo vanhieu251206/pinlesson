@@ -51,7 +51,7 @@ export default function FamilyPage() {
       <div className="card flex items-center gap-3">
         <Avatar name={fam.name} size={52} />
         <div className="min-w-0 flex-1 text-[14px]">
-          <div className="font-semibold">{fam.parentName || 'Phụ huynh'}{fam.archived && <> · <Badge>Đã ngưng dạy</Badge></>}</div>
+          <div className="font-semibold">{fam.parentName ? 'Phụ huynh: ' + fam.parentName : 'Phụ huynh'}{fam.archived && <> · <Badge>Đã ngưng dạy</Badge></>}</div>
           {fam.address && <div className="truncate text-muted">{fam.address}</div>}
           <div className={'mt-0.5 flex items-center gap-1 text-[12px] ' + (fam.lat != null ? 'text-primary' : 'text-muted')}>
             <MapPin className="h-3.5 w-3.5" />{fam.lat != null ? 'Đã lưu vị trí nhà' : 'Chưa lưu vị trí'} · {BILL_LABEL[fam.billing]}
@@ -132,7 +132,7 @@ export default function FamilyPage() {
             {slots.map((s) => (
               <div key={s.id} className="flex items-center gap-3 p-3.5">
                 <button className="min-w-0 flex-1 text-left" onClick={() => setSlotEdit({ slot: s })}>
-                  <span className="block font-semibold">{WD_LONG[s.weekday]} · {s.start}–{addMinutes(s.start, s.minutes)}</span>
+                  <span className="block font-semibold">{WD_LONG[s.weekday]} · {s.start}–{addMinutes(s.start, s.minutes)}{s.subject && <span className="text-primary"> · {s.subject}</span>}</span>
                   <span className="block text-[13px] text-muted">
                     {s.members.map((x) => nameOf(x.studentId) + (fam.billing !== 'monthly' ? ` ${fmt(x.fee)}` : '')).join(' + ')} · {fmtDur(s.minutes)}
                   </span>
@@ -179,10 +179,10 @@ export default function FamilyPage() {
       <div className="grid grid-cols-2 gap-2 pt-2">
         <button className="btn btn-ghost" onClick={async () => {
           if (fam.archived) { archiveFamily(fam.id, false); toast('Đã dạy lại') }
-          else if (await confirm({ title: 'Ngưng dạy nhà này?', text: 'Không tạo buổi mới nữa. Lịch sử và tiền nợ vẫn giữ để thu.', ok: 'Ngưng dạy' })) { archiveFamily(fam.id, true); toast('Đã chuyển vào mục Đã ngưng dạy') }
+          else if (await confirm({ title: `Ngưng dạy ${fam.name}?`, text: 'Không tạo buổi mới nữa. Lịch sử và tiền nợ vẫn giữ để thu.', ok: 'Ngưng dạy' })) { archiveFamily(fam.id, true); toast('Đã chuyển vào mục Đã ngưng dạy') }
         }}><Archive className="h-4 w-4" /> {fam.archived ? 'Dạy lại' : 'Ngưng dạy'}</button>
         <button className="btn btn-danger" onClick={async () => {
-          if (await confirm({ title: `Xoá hẳn ${fam.name}?`, text: 'Mọi buổi học và khoản tiền của nhà này sẽ bị xoá, không khôi phục được.', ok: 'Xoá hẳn', danger: true })) { deleteFamily(fam.id); nav('/families', { replace: true }) }
+          if (await confirm({ title: `Xoá hẳn ${fam.name}?`, text: 'Mọi buổi học và khoản tiền sẽ bị xoá, không khôi phục được.', ok: 'Xoá hẳn', danger: true })) { deleteFamily(fam.id); nav('/families', { replace: true }) }
         }}><Trash2 className="h-4 w-4" /> Xoá</button>
       </div>
 

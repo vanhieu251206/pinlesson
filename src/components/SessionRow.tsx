@@ -4,7 +4,8 @@ import type { Session, SessionKind } from '@/data/types'
 import { useDB } from '@/data/store'
 import { addSession, quickDone } from '@/data/actions'
 import { sessionCharge } from '@/lib/billing'
-import { addMinutes, at, fmtDur, nowHM, today } from '@/lib/date'
+import { WD_LONG, addMinutes, at, fmtDur, nowHM, today } from '@/lib/date'
+import { slotFor } from '@/lib/schedule'
 import { fmt, short } from '@/lib/money'
 import { Badge, Choice, Field, Sheet, colorOf, haptic, useToast } from '@/components/ui'
 
@@ -26,6 +27,8 @@ export function SessionRow({ s, onOpen, showDate, quick = true }: { s: Session; 
   }).join(' + ')
   const kidNames = s.attendees.map((a) => db.students.find((x) => x.id === a.studentId)?.name).filter(Boolean).join(' + ')
   const live = isLive(s)
+  // dòng phụ: môn + tên nhà (bỏ tên nhà nếu trùng tên bé, vd nhà tự đặt tên "Minh")
+  const sub = [s.subject, fam?.name !== kidNames ? fam?.name : undefined].filter(Boolean).join(' · ')
   const canQuick = quick && s.status === 'planned' && s.date <= today()
   const amt = sessionCharge(s)
   const c = colorOf(fam?.name || '')
@@ -49,10 +52,10 @@ export function SessionRow({ s, onOpen, showDate, quick = true }: { s: Session; 
         </span>
         <span className="min-w-0 flex-1">
           <span className={'block truncate text-[16px] font-semibold ' + (s.status === 'cancelled' ? 'line-through decoration-1' : '')}>{names || fam?.name}</span>
-          <span className="flex items-center gap-1.5 truncate text-[13px] text-muted">
+          {(live || sub) && <span className="flex items-center gap-1.5 truncate text-[13px] text-muted">
             {live && <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-500" />}
-            <span className="truncate">{live ? 'Đang dạy · ' : ''}{fam?.name}</span>
-          </span>
+            <span className="truncate">{live ? 'Đang dạy' + (sub ? ' · ' : '') : ''}{sub}</span>
+          </span>}
           {(s.kind !== 'regular' || s.status !== 'planned') && (
             <span className="mt-1 flex flex-wrap gap-1">
               {s.kind !== 'regular' && <Badge tone="blue">{KIND_LABEL[s.kind]}</Badge>}
@@ -72,7 +75,7 @@ export function SessionRow({ s, onOpen, showDate, quick = true }: { s: Session; 
   )
 }
 
-/** Thêm buổi ngoài lịch: dạy bù, học thêm, học thử, hoặc buổi thường lẻ */
+/** Thêm buổi: trùng lịch cố định thì tự tính là buổi theo lịch; không thì hỏi dạy bù / học thêm / học thử / buổi thường lẻ */
 export function AddSessionSheet({ opened, onClose, familyId, kind: kind0 = 'extra', onCreated, date: date0, start: start0 }:
   { opened: boolean; onClose: () => void; familyId?: string; kind?: SessionKind; onCreated?: (id: string) => void; date?: string; start?: string }) {
   const db = useDB()
@@ -95,26 +98,25 @@ export function AddSessionSheet({ opened, onClose, familyId, kind: kind0 = 'extr
   }, [opened]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPicked(db.students.filter((s) => s.familyId === fid && s.status === 'active').map((s) => s.id)) }, [fid]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // trùng thứ của lịch cố định mà ngày đó lịch chưa có buổi → tự tính là buổi theo lịch, khỏi hỏi loại buổi
+  const match = kind === 'extra' || kind === 'regular' ? slotFor(db, fid, date, start) : undefined
   const save = () => {
     if (!fid) return toast('Chưa có học sinh nào', 'err')
     if (!picked.length) return toast('Chọn ít nhất 1 bé', 'err')
     const id = addSession(fid, kind, date, start, mins, picked)
     haptic()
-    toast('Đã thêm buổi ' + (kind === 'regular' ? '' : KIND_LABEL[kind].toLowerCase()))
+    toast(match ? 'Đã thêm buổi theo lịch' : 'Đã thêm buổi ' + (kind === 'regular' ? '' : KIND_LABEL[kind].toLowerCase()))
     onClose()
     onCreated?.(id)
   }
   return (
-    <Sheet opened={opened} onClose={onClose} title={kind === 'makeup' ? 'Xếp buổi dạy bù' : 'Thêm buổi ngoài lịch'}>
+    <Sheet opened={opened} onClose={onClose} title={kind0 === 'makeup' ? 'Xếp buổi dạy bù' : 'Thêm buổi'}>
       <div className="space-y-4">
-        {!familyId && <Field label="Nhà">
+        {!familyId && <Field label="Học sinh">
           <select className="field" value={fid} onChange={(e) => setFid(e.target.value)}>
             {fams.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </Field>}
-        <Field label="Loại buổi">
-          <Choice value={kind} onChange={setKind} options={(['makeup', 'extra', 'trial', 'regular'] as SessionKind[]).map((k) => ({ v: k, label: k === 'regular' ? 'Buổi thường' : KIND_LABEL[k] }))} />
-        </Field>
         {kids.length > 1 && <Field label="Bé học">
           <div className="flex flex-wrap gap-2">
             {kids.map((k) => {
@@ -129,12 +131,21 @@ export function AddSessionSheet({ opened, onClose, familyId, kind: kind0 = 'extr
           <Field label="Giờ"><input type="time" className="field" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         </div>
         <Field label="Thời lượng"><Choice value={mins} onChange={setMins} options={[60, 90, 120].map((d) => ({ v: d, label: fmtDur(d) }))} /></Field>
-        <p className="text-[13px] text-muted">
+        {match ? (
+          <p className="rounded-2xl bg-emerald-500/10 p-3 text-[14px]" data-testid="slot-match">
+            Đúng lịch <b>{WD_LONG[match.weekday]} {match.start}</b>{match.subject ? ` (${match.subject})` : ''}: tính là <b>buổi theo lịch</b>, không phải phát sinh.
+          </p>
+        ) : (
+          <Field label="Buổi này không có trong lịch, là buổi gì?">
+            <Choice value={kind} onChange={setKind} options={(['makeup', 'extra', 'trial', 'regular'] as SessionKind[]).map((k) => ({ v: k, label: k === 'regular' ? 'Buổi thường' : KIND_LABEL[k] }))} />
+          </Field>
+        )}
+        {!match && <p className="text-[13px] text-muted">
           {kind === 'makeup' && 'Buổi dạy bù trừ 1 buổi đang nợ, tính tiền như buổi thường.'}
           {kind === 'extra' && 'Buổi học thêm ngoài lịch (vd ôn thi), tính tiền riêng kể cả nhà trả trọn tháng.'}
           {kind === 'trial' && 'Buổi học thử mặc định 0đ, sửa được khi chốt buổi.'}
           {kind === 'regular' && 'Buổi lẻ ngoài lịch cố định, tính như buổi thường.'}
-        </p>
+        </p>}
         <button className="btn btn-primary w-full" onClick={save}>Thêm buổi</button>
       </div>
     </Sheet>

@@ -32,10 +32,23 @@ export function missingSessions(db: DB, from: string, to: string, newId: () => s
         id: newId(), familyId: slot.familyId, slotId: slot.id, slotDate: d, date: d,
         start: slot.start, minutes: slot.minutes, kind: 'regular', status: 'planned',
         attendees: members.map((m) => ({ studentId: m.studentId, present: true, fee: m.fee })),
+        ...(slot.subject ? { subject: slot.subject } : {}),
       })
     }
   }
   return out
+}
+
+/**
+ * Khung lịch mà 1 buổi thêm tay rơi đúng vào: cùng nhà, đúng thứ, khung chưa kết thúc trước ngày đó,
+ * và ngày đó khung chưa có buổi (vd tạo lịch ngày 9 rồi thêm buổi ngày 2, 7 cùng thứ).
+ * Có nhiều khung cùng thứ thì ưu tiên khung cùng giờ bắt đầu.
+ */
+export function slotFor(db: Pick<DB, 'slots' | 'sessions'>, familyId: string, date: string, start?: string): Slot | undefined {
+  const wd = weekday(date)
+  const taken = new Set(db.sessions.filter((s) => s.familyId === familyId && s.slotId).map((s) => s.slotId + '|' + s.slotDate))
+  const xs = db.slots.filter((x) => x.familyId === familyId && x.weekday === wd && !(x.until && date >= x.until) && !taken.has(x.id + '|' + date))
+  return xs.find((x) => x.start === start) ?? xs[0]
 }
 
 /** Buổi dự kiến chưa đụng tới (an toàn để xoá rồi sinh lại khi đổi lịch) */

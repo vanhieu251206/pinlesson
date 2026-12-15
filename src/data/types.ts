@@ -16,7 +16,9 @@ export interface CancelPolicy {
 
 export interface Family {
   id: string
-  name: string // "Nhà chị Lan"
+  name: string // "Minh & Na" (tự ghép) hoặc tên gọi riêng "Nhà chị Lan"
+  /** true: tên tự ghép từ tên các bé, tự cập nhật khi thêm/bớt bé */
+  autoName?: boolean
   parentName?: string
   phone?: string
   address?: string
@@ -61,6 +63,8 @@ export interface Slot {
   start: string // 'HH:mm'
   minutes: number
   members: SlotMember[]
+  /** Môn của khung này (1 bé học nhiều môn: mỗi môn 1 khung). Bỏ trống = không ghi */
+  subject?: string
   from: string // hiệu lực từ ngày
   until?: string // hết hiệu lực (không gồm ngày này)
 }
@@ -95,6 +99,8 @@ export interface Session {
   start: string
   minutes: number
   kind: SessionKind
+  /** Môn (chép từ khung lịch) */
+  subject?: string
   status: SessionStatus
   attendees: Attendee[]
   cancelReason?: CancelReason

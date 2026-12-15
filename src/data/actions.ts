@@ -1,7 +1,7 @@
 import type { Attendee, CancelReason, DB, Charge, Family, Payment, Session, SessionKind, Slot, Student, StudentStatus } from '@/data/types'
 import { emptyDB, ensureSessions, getDB, newId, replaceDB, restore, snapshot, update } from '@/data/store'
 import { addDays, today, weekday } from '@/lib/date'
-import { missingSessions, regenerate } from '@/lib/schedule'
+import { missingSessions, regenerate, slotFor } from '@/lib/schedule'
 import { retentionCutoff } from '@/lib/retention'
 import { pctOf, policyOutcome } from '@/lib/billing'
 
@@ -15,8 +15,29 @@ export function newFamily(): Family {
 }
 export const newStudent = (familyId: string): Student => ({ id: newId(), familyId, name: '', fee: 0, status: 'active' })
 
+/**
+ * Tên tự ghép từ tên các bé: "Minh", "Minh & Na", "Minh, Na +1".
+ * Trùng tên nhà khác thì thêm lớp ("Minh (lớp 7)"), chưa có lớp thì thêm số ("Minh 2").
+ */
+export function autoFamilyName(db: Pick<DB, 'families'>, famId: string, kids: Student[]): string {
+  const act = kids.filter((k) => k.status === 'active')
+  const pool = act.length ? act : kids
+  const xs = pool.map((k) => k.name.trim()).filter(Boolean)
+  const n = xs.length <= 1 ? xs[0] || 'Học sinh' : xs.length === 2 ? `${xs[0]} & ${xs[1]}` : `${xs[0]}, ${xs[1]} +${xs.length - 2}`
+  const taken = new Set(db.families.filter((f) => f.id !== famId && !f.archived).map((f) => f.name.trim().toLowerCase()))
+  const free = (x: string) => !taken.has(x.toLowerCase())
+  if (free(n)) return n
+  const g = pool[0]?.grade?.trim()
+  if (g) {
+    const c = `${n} (${/^\d+$/.test(g) ? 'lớp ' + g : g.charAt(0).toLowerCase() + g.slice(1)})`
+    if (free(c)) return c
+  }
+  for (let i = 2; ; i++) if (free(`${n} ${i}`)) return `${n} ${i}`
+}
+
 export function saveFamily(fam: Family, students: Student[]) {
   update((d) => {
+    if (fam.autoName) fam = { ...fam, name: autoFamilyName(d, fam.id, students) }
     const i = d.families.findIndex((f) => f.id === fam.id)
     if (i >= 0) d.families[i] = fam; else d.families.push(fam)
     const before = d.students.filter((s) => s.familyId === fam.id)
@@ -32,6 +53,8 @@ export function setStudentStatus(id: string, status: StudentStatus) {
     const s = d.students.find((x) => x.id === id)
     if (!s) return
     s.status = status
+    const f = d.families.find((x) => x.id === s.familyId)
+    if (f?.autoName) f.name = autoFamilyName(d, f.id, d.students.filter((x) => x.familyId === f.id))
     d.sessions = regenerate(d, s.familyId, today(), newId)
   })
 }
@@ -171,21 +194,37 @@ export function saveLog(id: string, studentId: string, log: Pick<Attendee, 'taug
   patchSession(id, (s) => { const a = s.attendees.find((x) => x.studentId === studentId); if (a) Object.assign(a, log) })
 }
 
-/** Buổi ngoài lịch: dạy bù, học thêm, học thử */
+/**
+ * Thêm 1 buổi. Học thêm / buổi thường mà rơi đúng thứ của lịch cố định, ngày đó lịch chưa có buổi
+ * (vd tạo lịch ngày 9, thêm buổi ngày 2 cùng thứ) thì tự tính là buổi THEO LỊCH, giá theo khung lịch,
+ * không bị coi là phát sinh. Dạy bù / học thử thì giữ nguyên loại đã chọn.
+ */
 export function addSession(familyId: string, kind: SessionKind, date: string, start: string, minutes: number, studentIds: string[]): string {
   const d = getDB()
   const id = newId()
+  const slot = kind === 'extra' || kind === 'regular' ? slotFor(d, familyId, date, start) : undefined
   const attendees: Attendee[] = studentIds.map((sid) => {
     const st = d.students.find((x) => x.id === sid)!
-    return { studentId: sid, present: true, fee: kind === 'trial' ? 0 : st.fee }
+    const m = slot?.members.find((x) => x.studentId === sid)
+    return { studentId: sid, present: true, fee: kind === 'trial' ? 0 : m ? m.fee : st.fee }
   })
-  update((x) => { x.sessions.push({ id, familyId, date, start, minutes, kind, status: 'planned', attendees }) })
+  const s: Session = slot
+    ? { id, familyId, slotId: slot.id, slotDate: date, date, start, minutes, kind: 'regular', status: 'planned', attendees, ...(slot.subject ? { subject: slot.subject } : {}) }
+    : { id, familyId, date, start, minutes, kind, status: 'planned', attendees }
+  update((x) => { x.sessions.push(s) })
   return id
 }
 
-/** Chỉ xoá được buổi ngoài lịch (buổi theo lịch thì huỷ, để không bị sinh lại) */
+/** Buổi xoá được: ngoài lịch, hoặc buổi thêm tay trước ngày bắt đầu lịch (lịch không tự sinh lại ngày đó) */
+export function canDelete(d: Pick<DB, 'slots'>, s: Session) {
+  if (!s.slotId) return true
+  const slot = d.slots.find((x) => x.id === s.slotId)
+  return !slot || (s.slotDate ?? s.date) < slot.from
+}
+
+/** Buổi theo lịch thì huỷ chứ không xoá, để không bị sinh lại */
 export function deleteSession(id: string) {
-  update((d) => { d.sessions = d.sessions.filter((s) => s.id !== id || !!s.slotId) })
+  update((d) => { d.sessions = d.sessions.filter((s) => s.id !== id || !canDelete(d, s)) })
 }
 
 /* ---------------- Thanh toán ---------------- */

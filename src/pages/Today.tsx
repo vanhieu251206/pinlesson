@@ -96,7 +96,7 @@ export default function Today() {
     let id = h.session?.id
     if (!id) {
       const kids = db.students.filter((s) => s.familyId === h.fam.id && s.status === 'active').map((s) => s.id)
-      if (!kids.length) return toast('Nhà này chưa có bé nào đang học', 'err')
+      if (!kids.length) return toast('Học sinh này đang tạm nghỉ', 'err')
       id = addSession(h.fam.id, 'regular', t, nowT.slice(0, 3) + (Number(nowT.slice(3)) < 30 ? '00' : '30'), 90, kids)
     }
     haptic(18)
@@ -115,7 +115,7 @@ export default function Today() {
         </div>
       </Empty>
       <div className="list">
-        {[['1', 'Thêm nhà học sinh', 'Một nhà có thể có nhiều con, mỗi bé một giá'], ['2', 'Đặt lịch hằng tuần', 'App tự tạo buổi, bạn chỉ cần chạm ✓ sau khi dạy'], ['3', 'Gửi phiếu học phí', 'Cuối tháng có sẵn phiếu + mã QR + tin nhắn Zalo']].map(([n, a, b]) => (
+        {[['1', 'Thêm học sinh', 'Tên, lịch học, học phí: 1 màn là xong'], ['2', 'Chạm ✓ sau mỗi buổi', 'App tự tạo buổi theo lịch, đã dạy từ đầu tháng cũng được'], ['3', 'Gửi phiếu học phí', 'Cuối tháng có sẵn phiếu + mã QR + tin nhắn Zalo']].map(([n, a, b]) => (
           <div key={n} className="flex items-center gap-3 p-3.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">{n}</span>
             <span><span className="block font-semibold">{a}</span><span className="block text-[13px] text-muted">{b}</span></span>

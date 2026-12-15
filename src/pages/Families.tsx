@@ -16,8 +16,8 @@ export default function Families() {
   const archivedCount = db.families.filter((f) => f.archived).length
 
   return (
-    <Screen title="Học sinh" right={<button aria-label="Thêm nhà học sinh" className="btn btn-primary !px-3 !py-2" onClick={() => nav('/family/new')}><Plus className="h-5 w-5" /> Thêm</button>}>
-      {!list.length && !showArchived && <Empty icon={<UsersRound className="h-7 w-7" />} text="Thêm nhà học sinh: một nhà có thể có nhiều bé, tiền thu theo nhà." />}
+    <Screen title="Học sinh" right={<button aria-label="Thêm học sinh" className="btn btn-primary !px-3 !py-2" onClick={() => nav('/family/new')}><Plus className="h-5 w-5" /> Thêm</button>}>
+      {!list.length && !showArchived && <Empty icon={<UsersRound className="h-7 w-7" />} text="Thêm học sinh: tên, lịch học, học phí. Anh chị em học cùng thì chung 1 phiếu học phí." />}
       <div className={list.length ? 'list' : ''}>
         {list.map((f) => {
           const kids = db.students.filter((s) => s.familyId === f.id)
