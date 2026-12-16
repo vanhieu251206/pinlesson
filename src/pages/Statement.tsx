@@ -12,6 +12,7 @@ import { fmt } from '@/lib/money'
 import { Avatar, Badge, Screen, Section, Segmented, copyText, haptic, useToast } from '@/components/ui'
 import { PaymentSheet } from '@/components/PaymentSheet'
 import { ChargeSheet } from '@/components/ChargeSheet'
+import { SessionSheet } from '@/components/SessionSheet'
 
 /** Phiếu học phí 1 nhà / 1 tháng: dòng phát sinh, nợ cũ, đã trả, QR, ảnh phiếu, tin nhắc */
 export default function Statement() {
@@ -23,11 +24,15 @@ export default function Statement() {
   const [editPay, setEditPay] = useState<Payment | null>(null)
   const [charging, setCharging] = useState(false)
   const [editCharge, setEditCharge] = useState<Charge | null>(null)
+  const [openSession, setOpenSession] = useState<string | null>(null)
   const [msg, setMsg] = useState<'bill' | '0' | '1' | '2'>('bill')
   const [busy, setBusy] = useState(false)
   const fam = db.families.find((f) => f.id === fid)
   if (!fam || !/^\d{4}-\d{2}$/.test(month)) return <Navigate to="/billing" replace />
   const st = statement(db, fam, month)
+  // dòng của buổi có thật (không phải buổi dự kiến chưa sinh) thì chạm vào để sửa
+  const sessionOf = (id?: string) => (id && db.sessions.some((s) => s.id === id) ? id : undefined)
+  const lineClick = (l: (typeof st.lines)[number]) => l.chargeId ? () => setEditCharge(db.charges.find((c) => c.id === l.chargeId) || null) : sessionOf(l.sessionId) ? () => setOpenSession(l.sessionId!) : undefined
   const monthPays = db.payments.filter((p) => p.familyId === fam.id && p.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date))
   const kidIds = new Set(db.sessions.filter((s) => s.familyId === fam.id && s.date.startsWith(month) && s.status === 'done').flatMap((s) => s.attendees.filter((a) => a.present).map((a) => a.studentId)))
   const names = db.students.filter((s) => kidIds.has(s.id)).map((s) => s.name)
@@ -68,8 +73,8 @@ export default function Statement() {
         </div>
         <ol className="divide-y divide-black/[.05] dark:divide-white/[.07]">
           {st.lines.map((l, i) => (
-            <li key={i} className={'flex gap-2 px-4 py-2.5' + (l.chargeId ? ' cursor-pointer active:bg-black/5' : '')} data-testid="bill-line"
-              onClick={l.chargeId ? () => setEditCharge(db.charges.find((c) => c.id === l.chargeId) || null) : undefined}>
+            <li key={i} className={'flex gap-2 px-4 py-2.5' + (lineClick(l) ? ' cursor-pointer active:bg-black/5' : '')} data-testid="bill-line"
+              onClick={lineClick(l)}>
               <span className="w-5 shrink-0 pt-0.5 text-[13px] text-muted tabular">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] text-muted tabular">{WD[weekday(l.date)]}, {l.date.slice(8)}/{l.date.slice(5, 7)}{l.time && ` · ${l.time}`}</div>
@@ -93,7 +98,7 @@ export default function Statement() {
           <div className="flex font-semibold"><span className="flex-1">{isAdv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'}<span className="block text-[12px] font-normal text-muted">{countText(st.lines)}</span></span><span className="tabular">{fmt(st.charged)}</span></div>
           {st.opening !== 0 && <div className="flex text-muted"><span className="flex-1">{st.opening > 0 ? 'Nợ tháng trước' : isAdv ? 'Trừ tiền tháng trước thu dư' : 'Đã trả trước'}</span><span className="tabular">{st.opening > 0 ? '+' : '−'}{fmt(Math.abs(st.opening))}</span></div>}
           {st.refunds.map((r) => (
-            <div key={r.sessionId} className="flex pl-3 text-[13px] text-muted" data-testid="refund"><span className="flex-1">• Nghỉ {r.date.slice(8)}/{r.date.slice(5, 7)} · {r.label}</span><span className="tabular">−{fmt(-r.amount)}</span></div>
+            <div key={r.sessionId} className="flex cursor-pointer pl-3 text-[13px] text-muted" data-testid="refund" onClick={() => setOpenSession(sessionOf(r.sessionId) ?? null)}><span className="flex-1">• Nghỉ {r.date.slice(8)}/{r.date.slice(5, 7)} · {r.label}</span><span className="tabular">−{fmt(-r.amount)}</span></div>
           ))}
           {st.paid > 0 && <div className="flex text-muted"><span className="flex-1">Đã nhận trong tháng</span><span className="tabular">−{fmt(st.paid)}</span></div>}
           {monthPays.map((p) => (
@@ -138,6 +143,7 @@ export default function Statement() {
       <PaymentSheet fam={fam} opened={!!editPay} edit={editPay} onClose={() => setEditPay(null)} />
       <ChargeSheet fam={fam} opened={charging} onClose={() => setCharging(false)} date={month === monthOf(today()) ? undefined : month + '-01'} />
       <ChargeSheet fam={fam} opened={!!editCharge} edit={editCharge} onClose={() => setEditCharge(null)} />
+      <SessionSheet id={openSession} onClose={() => setOpenSession(null)} />
     </Screen>
   )
 }
