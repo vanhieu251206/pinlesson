@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Family, Slot, Student } from '@/data/types'
 import { emptyDB, ensureSessions, getDB, replaceDB } from '@/data/store'
-import { addSession, autoFamilyName, canDelete, saveFamily, saveSlot } from '@/data/actions'
-import { statement } from '@/lib/billing'
+import { addSession, autoFamilyName, canDelete, saveFamily, saveSlot, waiveMakeup } from '@/data/actions'
+import { makeupOwed, statement } from '@/lib/billing'
 import { slotFor } from '@/lib/schedule'
 
 const POL = { noticeHours: 12, lateChargePct: 50, makeupOnNotice: true }
@@ -123,5 +123,19 @@ describe('1 học sinh nhiều môn', () => {
     saveSlot(slot({ id: 'anh', weekday: 5, subject: 'Anh', members: [{ studentId: 'a', fee: 300000 }] }))
     const id = addSession('f', 'extra', '2026-12-04', '18:00', 90, ['a'])
     expect(getDB().sessions.find((s) => s.id === id)).toMatchObject({ kind: 'regular', subject: 'Anh', attendees: [{ fee: 300000 }] })
+  })
+})
+
+describe('không bù nữa', () => {
+  it('bỏ hết nợ bù (từ buổi nghỉ + sổ cũ), buổi nghỉ mới sau đó vẫn tính nợ bình thường', () => {
+    saveFamily(fam({ makeupCarry: 2 }), [kid()])
+    saveSlot(slot({ id: 's1', weekday: 1, from: '2026-12-01' }))
+    const cancel = (date: string) => replaceDB({ ...getDB(), sessions: getDB().sessions.map((s) => (s.date === date ? { ...s, status: 'cancelled' as const, owesMakeup: true } : s)) })
+    cancel('2026-12-07')
+    expect(makeupOwed(getDB(), 'f')).toBe(3)
+    waiveMakeup('f')
+    expect(makeupOwed(getDB(), 'f')).toBe(0)
+    cancel('2026-12-14')
+    expect(makeupOwed(getDB(), 'f')).toBe(1)
   })
 })

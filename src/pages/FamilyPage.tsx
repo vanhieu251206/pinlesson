@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Archive, CalendarPlus, ChevronRight, FileText, MapPin, MessageCircle, Pencil, Phone, Plus, Receipt, ShoppingBag, Trash2, Wallet } from 'lucide-react'
 import type { Payment, Slot } from '@/data/types'
 import { useDB } from '@/data/store'
-import { archiveFamily, deleteFamily, endSlot, withUndo } from '@/data/actions'
+import { archiveFamily, deleteFamily, endSlot, waiveMakeup, withUndo } from '@/data/actions'
 import { balance, makeupOwed, monthsOwing } from '@/lib/billing'
 import { creditSessions, packageAmount } from '@/lib/insights'
 import { WD_LONG, addMinutes, fmtDay, fmtDur, monthOf, today } from '@/lib/date'
@@ -105,6 +105,10 @@ export default function FamilyPage() {
       {mk !== 0 && (
         <div className="flex items-center gap-3 rounded-2xl bg-amber-500/12 p-4">
           <span className="flex-1 text-[15px]">{mk > 0 ? <>Còn nợ <b>{mk} buổi dạy bù</b></> : <>Đã dạy bù dư {-mk} buổi</>}</span>
+          <button className="btn btn-soft btn-sm" onClick={async () => {
+            if (mk > 0 && !(await confirm({ title: `Không bù ${mk} buổi nữa?`, text: 'Bỏ hết số buổi nợ dạy bù của học sinh này. Bấm Hoàn tác nếu lỡ tay.', ok: 'Không bù nữa' }))) return
+            const undo = withUndo(() => waiveMakeup(fam.id)); toast(mk > 0 ? 'Đã bỏ nợ dạy bù' : 'Đã bỏ qua', 'ok', undo)
+          }}>{mk > 0 ? 'Không bù nữa' : 'Bỏ qua'}</button>
           {mk > 0 && <button className="btn btn-primary btn-sm" onClick={() => setAdding('makeup')}>Xếp buổi bù</button>}
         </div>
       )}

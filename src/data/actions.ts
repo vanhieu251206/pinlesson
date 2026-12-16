@@ -3,7 +3,7 @@ import { emptyDB, ensureSessions, getDB, newId, replaceDB, restore, snapshot, up
 import { addDays, today, weekday } from '@/lib/date'
 import { missingSessions, regenerate, slotFor } from '@/lib/schedule'
 import { retentionCutoff } from '@/lib/retention'
-import { pctOf, policyOutcome } from '@/lib/billing'
+import { makeupOwed, pctOf, policyOutcome } from '@/lib/billing'
 
 /* ---------------- Gia đình + học sinh ---------------- */
 
@@ -175,6 +175,22 @@ export function cancelSession(id: string, reason: CancelReason, fee: number, owe
 export function suggestCancel(fam: Family, s: Session, reason: CancelReason) {
   const o = policyOutcome(fam.policy, reason)
   return { fee: s.attendees.reduce((t, a) => t + pctOf(a.fee, o.pct), 0), owesMakeup: o.owesMakeup, pct: o.pct }
+}
+
+/**
+ * Không bù nữa: đưa số buổi nợ dạy bù về 0. Bỏ cờ "nợ bù" ở các buổi nghỉ (mới nhất trước),
+ * còn thiếu thì trừ vào số nợ chuyển từ sổ cũ. Dạy bù dư (số âm) thì ghi nhận cho hết dư.
+ */
+export function waiveMakeup(familyId: string) {
+  update((d) => {
+    let x = makeupOwed(d, familyId)
+    const f = d.families.find((y) => y.id === familyId)
+    if (!f || !x) return
+    if (x < 0) { f.makeupCarry = (f.makeupCarry || 0) - x; return }
+    const owing = d.sessions.filter((s) => s.familyId === familyId && s.status === 'cancelled' && s.owesMakeup).sort((a, b) => b.date.localeCompare(a.date))
+    for (const s of owing) { if (x <= 0) break; s.owesMakeup = false; x-- }
+    if (x > 0) f.makeupCarry = Math.max(0, (f.makeupCarry || 0) - x)
+  })
 }
 
 /** Đưa buổi về trạng thái chưa chốt */
