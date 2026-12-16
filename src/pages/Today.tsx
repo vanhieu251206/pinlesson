@@ -20,12 +20,27 @@ import { DonorsCard } from '@/components/Donate'
 const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối' }
 const WD_FULL = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
 
-/** Buổi hôm nay của nhà này gần giờ hiện tại nhất (chưa chốt) */
+const HOUR = 3600000
+/** Đã ghi rồi: đã chốt hoặc đã check-in */
+const recorded = (s: Session) => s.status === 'done' || !!s.checkIn
+
+/**
+ * Buổi hôm nay của nhà này gần giờ hiện tại nhất.
+ * Ưu tiên buổi đã ghi còn trong khung giờ (1 tiếng trước giờ bắt đầu → 1 tiếng sau khi kết thúc):
+ * bấm "Tôi đã đến" lần nữa thì mở lại buổi đó, không tạo buổi trùng.
+ */
 function sessionNear(fam: Family, now = new Date()): Session | undefined {
-  const t = today()
-  return getDB().sessions
-    .filter((s) => s.familyId === fam.id && s.date === t && s.status === 'planned')
-    .sort((a, b) => Math.abs(at(a.date, a.start).getTime() - now.getTime()) - Math.abs(at(b.date, b.start).getTime() - now.getTime()))[0]
+  const t = today(), n = now.getTime()
+  const list = getDB().sessions.filter((s) => s.familyId === fam.id && s.date === t && s.status !== 'cancelled')
+  const dist = (s: Session) => Math.abs(at(s.date, s.start).getTime() - n)
+  const byDist = (a: Session, b: Session) => dist(a) - dist(b)
+  const recent = list.filter((s) => {
+    if (!recorded(s)) return false
+    const st = at(s.date, s.start).getTime()
+    return n >= st - HOUR && n <= st + s.minutes * 60000 + HOUR
+  })
+  if (recent.length) return recent.sort(byDist)[0]
+  return list.filter((s) => s.status === 'planned' && !s.checkIn).sort(byDist)[0]
 }
 
 function untilText(ms: number) {
@@ -93,6 +108,7 @@ export default function Today() {
   }, [locate])
 
   const startAt = (h: Hit) => {
+    if (h.session && recorded(h.session)) { setHits(null); setOpen(h.session.id); return }
     let id = h.session?.id
     if (!id) {
       const kids = db.students.filter((s) => s.familyId === h.fam.id && s.status === 'active').map((s) => s.id)
@@ -172,9 +188,9 @@ export default function Today() {
                 <Avatar name={h.fam.name} size={40} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{h.fam.name} <span className="text-[13px] font-normal text-muted">~{h.d}m</span></span>
-                  <span className="block text-[13px] text-muted">{h.session ? `Buổi ${h.session.start} hôm nay` : 'Không có lịch hôm nay, tạo buổi mới'}</span>
+                  <span className="block text-[13px] text-muted">{!h.session ? 'Không có lịch hôm nay, tạo buổi mới' : recorded(h.session) ? `Buổi ${h.session.start} đã ghi rồi` : `Buổi ${h.session.start} hôm nay`}</span>
                 </span>
-                <button className="btn btn-primary btn-sm" onClick={() => startAt(h)}>Bắt đầu buổi</button>
+                <button className="btn btn-primary btn-sm" onClick={() => startAt(h)}>{h.session && recorded(h.session) ? 'Xem buổi' : 'Bắt đầu buổi'}</button>
               </div>
             ))}
           </div>
