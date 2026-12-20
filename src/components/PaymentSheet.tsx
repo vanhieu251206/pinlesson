@@ -32,7 +32,8 @@ export function PaymentSheet({ fam, opened, onClose, suggest, edit }: { fam: Fam
     const undo = withUndo(() => edit ? updatePayment(edit.id, data) : addPayment({ familyId: fam.id, ...data }))
     const left = bal - amount
     const head = edit ? 'Đã sửa' : 'Đã ghi'
-    toast(left > 0 ? `${head}. Còn thiếu ${fmt(left)}` : left < 0 ? `${head}. Dư ${fmt(-left)} trừ tháng sau` : `${head}. Thu đủ rồi!`, 'ok', undo)
+    // số dư tính gộp mọi tháng (không riêng kỳ đang sửa) → ghi rõ để khỏi hiểu nhầm
+    toast(left > 0 ? `${head}. Tổng còn nợ (mọi tháng) ${fmt(left)}` : left < 0 ? `${head}. Đang dư ${fmt(-left)}, trừ vào kỳ sau` : `${head}. Đã thu đủ tất cả!`, 'ok', undo)
     onClose()
   }
   const remove = async () => {

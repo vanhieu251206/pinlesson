@@ -122,7 +122,7 @@ export default function Statement() {
             <span className="flex-1 text-[16px]">{st.closing > 0 ? (isAdv && !ask ? 'Cộng vào tháng sau' : 'Cần thanh toán') : st.closing < 0 ? (isPkg ? 'Còn trong gói' : isAdv ? 'Trừ vào tháng sau' : 'Dư sang tháng sau') : 'Đã thanh toán đủ'}</span>
             <span data-testid="closing" className="tabular">{fmt(Math.abs(st.closing))}</span>
           </div>
-          {isPkg && <div className="text-[13px] text-muted">Còn {credit} buổi đã đóng · gói mới {fmt(packageAmount(db, fam))}</div>}
+          {isPkg && <div className="text-[13px] text-muted">Hiện tại còn {credit} buổi đã đóng · gói mới {fmt(packageAmount(db, fam))}</div>}
         </div>
       </div>
 
