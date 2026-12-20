@@ -86,6 +86,14 @@ describe('phiếu học phí và sổ cái', () => {
     const lines = monthLines(db, fm, '2026-12')
     expect(lines.map((l) => l.amount)).toEqual([1600000, 150000])
   })
+  it('trọn tháng: tháng chỉ có buổi học thêm thì chỉ tính buổi đó', () => {
+    const fm = fam({ billing: 'monthly', monthlyFee: 1600000 })
+    expect(monthLines(mk([ses({ kind: 'extra' })]), fm, '2026-12').map((l) => l.amount)).toEqual([150000])
+  })
+  it('trọn tháng: ghi số buổi đã dạy', () => {
+    const fm = fam({ billing: 'monthly', monthlyFee: 1600000 })
+    expect(monthLines(mk([ses({}), ses({ date: '2026-12-03' })]), fm, '2026-12')[0].note).toBe('2 buổi đã dạy')
+  })
   it('trọn tháng: tháng không dạy buổi nào thì không thu', () => {
     const fm = fam({ billing: 'monthly', monthlyFee: 1600000 })
     expect(monthLines(mk([ses({ status: 'cancelled' })]), fm, '2026-12')).toEqual([])
@@ -267,6 +275,17 @@ describe('thu theo đợt 2 tuần: phiếu không liệt kê lại buổi đã 
     expect(v.settled?.amount).toBe(850000) // 1.000k − 150k nợ cũ
     expect(v.opening).toBe(150000)
     expect(v.opening + v.charged - v.paid).toBe(380000)
+  })
+  it('trả dư từ trước: không gộp vào tiền nhận mới, giữ dòng trả trước', () => {
+    const db = mk([ses({ date: '2026-11-20', attendees: [{ studentId: 'a', present: true, fee: 50000 }] }),
+      ses({ date: '2026-12-02', attendees: [{ studentId: 'a', present: true, fee: 200000 }] }),
+      ses({ date: '2026-12-09', attendees: [{ studentId: 'a', present: true, fee: 200000 }] })],
+      [pay(200000, '2026-11-25'), pay(100000)])
+    const st = statement(db, fam(), '2026-12')
+    expect(st.opening).toBe(-150000)
+    const v = invoiceView(fam(), st)
+    expect(v).toBe(st) // 100k nhận mới chưa đủ 1 buổi → phiếu giữ nguyên
+    expect(v.closing).toBe(150000)
   })
   it('chưa trả gì, đã trả đủ, hoặc thu trước: giữ nguyên phiếu', () => {
     const st0 = statement(mk(sessions), fam(), '2026-12')

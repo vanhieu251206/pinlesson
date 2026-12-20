@@ -64,6 +64,9 @@ export type LineStatus = 'done' | 'planned' | 'cancelled'
 /** 1 dòng trên phiếu (như 1 dòng hoá đơn). detail: giá từng bé khi học chung, vd "Minh 180k + Na 120k" */
 export interface Line { date: string; label: string; amount: number; sessionId?: string; chargeId?: string; time?: string; status?: LineStatus; detail?: string; note?: string }
 
+/** Dòng phí cố định (trọn tháng): không gắn với 1 ngày cụ thể */
+export const isFixedLine = (l: Line) => !l.status && !l.sessionId && !l.chargeId
+
 /** "14 buổi · 5 đã dạy · 8 dự kiến · 1 nghỉ" */
 export function countText(lines: Line[]) {
   const n = (x: LineStatus) => lines.filter((l) => l.status === x).length
@@ -90,7 +93,9 @@ export function monthLines(db: Pick<DB, 'sessions' | 'students'>, fam: Family, m
   const lines: Line[] = []
   if (fam.billing === 'monthly') {
     // Trọn tháng: 1 khoản cố định nếu tháng đó có dạy; buổi "học thêm" tính riêng
-    if (ss.some((s) => s.status === 'done')) lines.push({ date: month + '-01', label: 'Học phí trọn tháng', amount: fam.monthlyFee })
+    // chỉ thu phí tháng khi có buổi trong lịch (tháng chỉ có buổi học thêm thì không tính trọn tháng)
+    const taught = ss.filter((s) => s.status === 'done' && s.kind !== 'extra').length
+    if (taught) lines.push({ date: month + '-01', label: 'Học phí trọn tháng', amount: fam.monthlyFee, note: `${taught} buổi đã dạy` })
     for (const s of ss) if (s.kind === 'extra' && s.status === 'done') lines.push({ date: s.date, label: 'Học thêm', amount: sessionCharge(s), sessionId: s.id })
     return lines
   }
@@ -225,7 +230,8 @@ const lineKey = (l: Line) => l.date + (l.time || '')
  */
 export function invoiceView(fam: Family, st: Statement): InvoiceView {
   if (fam.billing !== 'per_session' || st.closing <= 0) return st
-  let avail = st.paid - st.opening // trả nợ cũ trước, trả dư từ trước thì cộng thêm
+  // chỉ dùng tiền thực nhận trong tháng (trả nợ cũ trước); tiền dư từ trước giữ nguyên dòng "Đã trả trước"
+  let avail = st.paid - Math.max(0, st.opening)
   if (avail <= 0) return st
   const sorted = [...st.lines].sort((a, b) => lineKey(a).localeCompare(lineKey(b)))
   const done: Line[] = []
@@ -241,8 +247,7 @@ export function invoiceView(fam: Family, st: Statement): InvoiceView {
     ...st,
     lines: st.lines.filter((l) => !set.has(l)),
     charged: st.charged - amount,
-    opening: st.opening + Math.max(0, amount - st.paid),
-    paid: Math.max(0, st.paid - amount),
+    paid: st.paid - amount,
     settled: { lines: done, amount, from: done[0].date, to: done[done.length - 1].date },
   }
 }

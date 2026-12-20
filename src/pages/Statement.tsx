@@ -46,13 +46,19 @@ export default function Statement() {
   // gói trả trước: số cần thu = gói mới (trừ phần còn dư); theo buổi: số còn nợ
   const ask = isPkg ? Math.max(0, packageAmount(db, fam) + st.closing) : isAdv ? advanceOwed(db, fam, st) : Math.max(0, st.closing)
   const qr = ask > 0 && set.bankBin && set.bankAcc ? vietQrUrl(set.bankBin, set.bankAcc, set.bankHolder, ask, transferNote(fam, month)) : null
+  const askInfo = { amount: ask, pkg: isPkg ? { size: fam.packageSize || 8, amount: packageAmount(db, fam) } : undefined }
   const label = fmtMonth(month).toLowerCase()
-  const text = msg === 'bill' ? invoiceText(fam, st, set, names) : reminderText(Number(msg) as 0 | 1 | 2, fam, ask, isPkg ? `gói ${fam.packageSize || 8} buổi tiếp theo` : label)
+  // không còn gì cần thu thì không có tin nhắc (tránh tin đòi 0đ)
+  const kind = ask > 0 ? msg : 'bill'
+  const text = kind === 'bill' ? invoiceText(fam, st, set, names, askInfo) : reminderText(Number(kind) as 0 | 1 | 2, fam, ask, isPkg ? `gói ${fam.packageSize || 8} buổi tiếp theo` : label)
+  // phiếu tháng cũ còn nợ nhưng phụ huynh đã chuyển ở các tháng sau: dễ gửi lại phiếu đòi trùng
+  const paidLater = month < monthOf(today()) && st.closing > 0 && !isPkg
+    ? db.payments.filter((p) => p.familyId === fam.id && monthOf(p.date) > month).reduce((t, p) => t + p.amount, 0) : 0
 
   const sendImage = async () => {
     setBusy(true)
     try {
-      const png = await invoicePng(fam, st, set, names, qr)
+      const png = await invoicePng(fam, st, set, names, qr, askInfo)
       const r = await shareOrDownload(png, `hoc-phi-${month}.png`)
       if (r === 'downloaded') toast('Đã lưu ảnh phiếu, gửi qua Zalo nhé')
       if (r !== 'cancelled') haptic()
@@ -120,6 +126,11 @@ export default function Statement() {
         </div>
       </div>
 
+      {paidLater > 0 && (
+        <div className="card border border-amber-300 bg-amber-50 text-[14px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="paid-later">
+          Phụ huynh đã chuyển <b>{fmt(paidLater)}</b> ở các tháng sau (tiền ghi theo ngày nhận). Xem số dư hiện tại ở phiếu tháng mới nhất trước khi gửi lại phiếu này, tránh đòi trùng.
+        </div>
+      )}
       {qr && (
         <div className="card text-center">
           <img src={qr} alt="Mã VietQR" className="mx-auto w-60 max-w-full rounded-xl bg-white" />
@@ -130,12 +141,12 @@ export default function Statement() {
       {ask > 0 && !set.bankAcc && <Link to="/settings" className="card block text-center text-[14px] font-semibold text-primary">+ Thêm số tài khoản để phiếu có mã QR</Link>}
 
       <button className="btn btn-primary w-full !min-h-14" disabled={busy} onClick={sendImage}>
-        {busy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImageDown className="h-5 w-5" />} Gửi ảnh phiếu (kèm QR)
+        {busy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImageDown className="h-5 w-5" />} {qr ? 'Gửi ảnh phiếu (kèm QR)' : 'Gửi ảnh phiếu'}
       </button>
 
       <Section title="Tin nhắn cho phụ huynh">
-        <Segmented label="Loại tin" value={msg} onChange={setMsg} options={[{ v: 'bill', label: 'Phiếu' }, ...REMIND_LABEL.map((l, i) => ({ v: String(i) as '0', label: l }))]} />
-        {msg !== 'bill' && <p className="mt-2 px-1 text-[13px] text-muted"><BellRing className="mr-1 inline h-3.5 w-3.5" />Nhắn riêng, lời nhẹ trước. Chỉ dùng mức "Chốt lịch" khi đã nhắc 2 lần.</p>}
+        {ask > 0 && <Segmented label="Loại tin" value={kind} onChange={setMsg} options={[{ v: 'bill', label: 'Phiếu' }, ...REMIND_LABEL.map((l, i) => ({ v: String(i) as '0', label: l }))]} />}
+        {kind !== 'bill' && <p className="mt-2 px-1 text-[13px] text-muted"><BellRing className="mr-1 inline h-3.5 w-3.5" />Nhắn riêng, lời nhẹ trước. Chỉ dùng mức "Chốt lịch" khi đã nhắc 2 lần.</p>}
         <div className="card mt-2">
           <pre className="font-[inherit] text-[14px] leading-relaxed whitespace-pre-wrap" data-testid="invoice-text">{text}</pre>
         </div>
