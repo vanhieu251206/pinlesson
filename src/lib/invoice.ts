@@ -1,5 +1,5 @@
 import type { Family, Settings } from '@/data/types'
-import { type Statement, countText } from '@/lib/billing'
+import { type Statement, countText, invoiceView, settledText } from '@/lib/billing'
 import { WD, fmtMonth, weekday } from '@/lib/date'
 import { fmt } from '@/lib/money'
 
@@ -28,7 +28,8 @@ export function transferNote(fam: Family, month: string) {
 }
 
 /** Tin nhắn gửi phụ huynh qua Zalo */
-export function invoiceText(fam: Family, st: Statement, s: Settings, studentNames: string[]) {
+export function invoiceText(fam: Family, full: Statement, s: Settings, studentNames: string[]) {
+  const st = invoiceView(fam, full)
   const L: string[] = []
   L.push(`Dạ em gửi ${fam.parentName ? fam.parentName : 'anh/chị'} học phí ${fmtMonth(st.month).toLowerCase()} của ${studentNames.join(' và ') || 'bé'} ạ:`)
   st.lines.forEach((l, i) => {
@@ -36,11 +37,12 @@ export function invoiceText(fam: Family, st: Statement, s: Settings, studentName
     L.push(`${i + 1}. ${WD[weekday(l.date)]} ${l.date.slice(8, 10)}/${l.date.slice(5, 7)}${l.time ? ' ' + l.time : ''} · ${l.detail ?? l.label}: ${fmt(l.amount)}${tag}`)
   })
   L.push('─────────')
-  L.push(`${fam.billing === 'advance' ? 'Học phí dự kiến tháng này' : 'Cộng tháng này'} (${countText(st.lines) || '0 buổi'}): ${fmt(st.charged)}`)
+  if (st.settled) L.push(`✓ Đã thanh toán ${settledText(st.settled)}: ${fmt(st.settled.amount)}`)
+  L.push(`${fam.billing === 'advance' ? 'Học phí dự kiến tháng này' : st.settled ? 'Các buổi chưa thanh toán' : 'Cộng tháng này'} (${countText(st.lines) || '0 buổi'}): ${fmt(st.charged)}`)
   if (st.opening > 0) L.push(`Tháng trước còn: ${fmt(st.opening)}`)
   if (st.opening < 0) L.push(fam.billing === 'advance' ? `Trừ tiền tháng trước đã thu dư: −${fmt(-st.opening)}` : `Đã trả trước: −${fmt(-st.opening)}`)
   for (const r of st.refunds) L.push(`   (nghỉ ${r.date.slice(8, 10)}/${r.date.slice(5, 7)}: ${fmt(-r.amount)})`)
-  if (st.paid) L.push(`Đã nhận trong tháng: −${fmt(st.paid)}`)
+  if (st.paid) L.push(`${st.settled ? 'Đã nhận thêm' : 'Đã nhận trong tháng'}: −${fmt(st.paid)}`)
   L.push(st.closing > 0 ? `👉 Cần thanh toán: ${fmt(st.closing)}` : st.closing < 0 ? `Dư ${fmt(-st.closing)}, em trừ vào tháng sau ạ.` : 'Đã thanh toán đủ, em cảm ơn ạ!')
   if (st.closing > 0 && s.bankAcc) L.push(`STK: ${s.bankAcc} - ${bankName(s.bankBin)} - ${s.bankHolder}\nNội dung: ${transferNote(fam, st.month)}`)
   L.push('Em cảm ơn ạ!')

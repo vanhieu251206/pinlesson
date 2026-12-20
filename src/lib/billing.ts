@@ -212,6 +212,50 @@ function statementRaw(db: BDB, fam: Family, month: string, asOf?: string): State
   return { month, opening, lines, charged, paid, closing: opening + charged - paid, refunds: refundLines(db, fam, month) }
 }
 
+/** Các dòng trên phiếu đã được tiền nhận (trong tháng + trả dư từ trước) phủ đủ: gộp lại khi gửi phiếu */
+export interface Settled { lines: Line[]; amount: number; from: string; to: string }
+export type InvoiceView = Statement & { settled?: Settled }
+
+const lineKey = (l: Line) => l.date + (l.time || '')
+
+/**
+ * Theo buổi, thu theo đợt (vd 2 tuần/lần): tiền đã nhận trừ dần vào các dòng cũ nhất.
+ * Dòng đã trả đủ không liệt kê lại trên phiếu gửi phụ huynh, chỉ còn 1 dòng tóm tắt.
+ * Số "Cần thanh toán" không đổi. Thu trước / trọn gói / trọn tháng giữ nguyên.
+ */
+export function invoiceView(fam: Family, st: Statement): InvoiceView {
+  if (fam.billing !== 'per_session' || st.closing <= 0) return st
+  let avail = st.paid - st.opening // trả nợ cũ trước, trả dư từ trước thì cộng thêm
+  if (avail <= 0) return st
+  const sorted = [...st.lines].sort((a, b) => lineKey(a).localeCompare(lineKey(b)))
+  const done: Line[] = []
+  for (const l of sorted) {
+    if (l.amount > avail) break
+    avail -= l.amount
+    done.push(l)
+  }
+  const amount = done.reduce((t, l) => t + l.amount, 0)
+  if (!done.length || !amount) return st
+  const set = new Set(done)
+  return {
+    ...st,
+    lines: st.lines.filter((l) => !set.has(l)),
+    charged: st.charged - amount,
+    opening: st.opening + Math.max(0, amount - st.paid),
+    paid: Math.max(0, st.paid - amount),
+    settled: { lines: done, amount, from: done[0].date, to: done[done.length - 1].date },
+  }
+}
+
+/** "4 buổi (08/12–15/12)" */
+export function settledText(s: Settled) {
+  const d = (x: string) => `${x.slice(8, 10)}/${x.slice(5, 7)}`
+  const n = s.lines.filter((l) => l.status).length
+  const k = s.lines.length - n
+  const what = [n && `${n} buổi`, k && `${k} khoản`].filter(Boolean).join(' + ')
+  return `${what} (${s.from === s.to ? d(s.from) : `${d(s.from)}–${d(s.to)}`})`
+}
+
 /**
  * Thu trước: số còn phải thu NGAY trong tháng. Buổi ngoài lịch (học thêm, dạy bù, học thử) phát sinh
  * sau lần nhận tiền cuối thì để dồn sang phiếu tháng sau; trả thiếu thì vẫn phải thu.

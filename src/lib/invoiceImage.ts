@@ -1,5 +1,5 @@
 import type { Family, Settings } from '@/data/types'
-import { type Statement, countText } from '@/lib/billing'
+import { type Statement, countText, invoiceView, settledText } from '@/lib/billing'
 import { WD, fmtMonth, weekday } from '@/lib/date'
 import { fmt } from '@/lib/money'
 import { bankName } from '@/lib/invoice'
@@ -19,14 +19,15 @@ async function loadImg(url: string): Promise<HTMLImageElement | null> {
 }
 
 /** Vẽ phiếu học phí thành ảnh PNG (Zalo hiển thị ảnh đẹp hơn tin nhắn dài) */
-export async function invoicePng(fam: Family, st: Statement, s: Settings, names: string[], qrUrl: string | null): Promise<Blob> {
+export async function invoicePng(fam: Family, full: Statement, s: Settings, names: string[], qrUrl: string | null): Promise<Blob> {
+  const st = invoiceView(fam, full) // đợt trước đã thu: không liệt kê lại
   await document.fonts?.ready
   const W = 720, P = 48
   const [qr, logo] = await Promise.all([qrUrl ? loadImg(qrUrl) : null, loadImg(import.meta.env.BASE_URL + 'icon-192.png')])
   const rows = st.lines.length
   const ROW = 70 // mỗi buổi 2 dòng: ngày giờ + nội dung
   // phần tổng: dòng cộng (+ dòng đếm buổi) · trừ/nợ tháng trước · từng buổi nghỉ · đã nhận · cần thanh toán
-  const sumH = 44 + 30 + (st.opening ? 44 : 0) + st.refunds.length * 34 + (st.paid ? 44 : 0) + 56
+  const sumH = (st.settled ? 44 : 0) + 44 + 30 + (st.opening ? 44 : 0) + st.refunds.length * 34 + (st.paid ? 44 : 0) + 56
   const cardH = 62 + Math.max(rows, 1) * ROW + 24 + sumH
   const H = 170 + cardH + 30 + (qr ? 460 : 0) + 70
   const cv = document.createElement('canvas')
@@ -78,11 +79,12 @@ export async function invoicePng(fam: Family, st: Statement, s: Settings, names:
   }
   y += 18
   const adv = fam.billing === 'advance'
-  line(adv ? 'Học phí dự kiến tháng này' : 'Cộng tháng này', fmt(st.charged), F(600, 24))
+  if (st.settled) line('✓ Đã thanh toán ' + settledText(st.settled), fmt(st.settled.amount), F(400, 22), '#047857')
+  line(adv ? 'Học phí dự kiến tháng này' : st.settled ? 'Các buổi chưa thanh toán' : 'Cộng tháng này', fmt(st.charged), F(600, 24))
   c.font = F(400, 18); c.fillStyle = '#6e6e78'; c.fillText(countText(st.lines) || '0 buổi', P + 8, y - 16); y += 30
   if (st.opening) line(st.opening > 0 ? 'Nợ tháng trước' : adv ? `Trừ tháng trước (${st.refunds.length ? st.refunds.length + ' buổi nghỉ' : 'thu dư'})` : 'Đã trả trước', (st.opening > 0 ? '' : '−') + fmt(Math.abs(st.opening)), F(400, 24), '#55555f')
   for (const r of st.refunds) { c.font = F(400, 19); c.fillStyle = '#6e6e78'; c.fillText(`   • Nghỉ ${WD[weekday(r.date)]} ${r.date.slice(8)}/${r.date.slice(5, 7)} · ${r.label}`, P + 8, y - 10); c.textAlign = 'right'; c.fillText('−' + fmt(-r.amount), W - P - 8, y - 10); c.textAlign = 'left'; y += 34 }
-  if (st.paid) line('Đã nhận trong tháng', '−' + fmt(st.paid), F(400, 24), '#55555f')
+  if (st.paid) line(st.settled ? 'Đã nhận thêm' : 'Đã nhận trong tháng', '−' + fmt(st.paid), F(400, 24), '#55555f')
   line(st.closing > 0 ? 'Cần thanh toán' : st.closing < 0 ? 'Dư sang tháng sau' : 'Đã thanh toán đủ', fmt(Math.abs(st.closing)), F(700, 32), st.closing > 0 ? '#d92d33' : '#047857')
 
   // QR

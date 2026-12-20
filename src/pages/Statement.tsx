@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { BellRing, ChevronLeft, ChevronRight, Copy, ImageDown, LoaderCircle, Pencil, Plus, Wallet } from 'lucide-react'
 import type { Charge, Payment } from '@/data/types'
 import { useDB } from '@/data/store'
-import { advanceOwed, countText, statement } from '@/lib/billing'
+import { advanceOwed, countText, invoiceView, settledText, statement } from '@/lib/billing'
 import { WD, addMonths, fmtMonth, monthOf, today, weekday } from '@/lib/date'
 import { invoiceText, transferNote, vietQrUrl, bankName } from '@/lib/invoice'
 import { invoicePng, shareOrDownload } from '@/lib/invoiceImage'
@@ -30,6 +30,9 @@ export default function Statement() {
   const fam = db.families.find((f) => f.id === fid)
   if (!fam || !/^\d{4}-\d{2}$/.test(month)) return <Navigate to="/billing" replace />
   const st = statement(db, fam, month)
+  // buổi đã được tiền nhận phủ đủ (thu theo đợt): làm mờ ở đây, phiếu gửi phụ huynh không liệt kê lại
+  const settled = invoiceView(fam, st).settled
+  const paidSet = new Set(settled?.lines)
   // dòng của buổi có thật (không phải buổi dự kiến chưa sinh) thì chạm vào để sửa
   const sessionOf = (id?: string) => (id && db.sessions.some((s) => s.id === id) ? id : undefined)
   const lineClick = (l: (typeof st.lines)[number]) => l.chargeId ? () => setEditCharge(db.charges.find((c) => c.id === l.chargeId) || null) : sessionOf(l.sessionId) ? () => setOpenSession(l.sessionId!) : undefined
@@ -73,7 +76,7 @@ export default function Statement() {
         </div>
         <ol className="divide-y divide-black/[.05] dark:divide-white/[.07]">
           {st.lines.map((l, i) => (
-            <li key={i} className={'flex gap-2 px-4 py-2.5' + (lineClick(l) ? ' cursor-pointer active:bg-black/5' : '')} data-testid="bill-line"
+            <li key={i} className={'flex gap-2 px-4 py-2.5' + (paidSet.has(l) ? ' opacity-50' : '') + (lineClick(l) ? ' cursor-pointer active:bg-black/5' : '')} data-testid="bill-line"
               onClick={lineClick(l)}>
               <span className="w-5 shrink-0 pt-0.5 text-[13px] text-muted tabular">{i + 1}</span>
               <div className="min-w-0 flex-1">
@@ -86,6 +89,7 @@ export default function Statement() {
                 {l.chargeId && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted">Phát sinh <Pencil className="h-3 w-3" /></span>}
                 {l.status && <span className={'text-[11px] font-semibold ' + (l.status === 'done' ? 'text-emerald-600' : l.status === 'planned' ? 'text-primary' : 'text-amber-600')}>
                   {l.status === 'done' ? '✓ Đã dạy' : l.status === 'planned' ? 'Dự kiến' : 'Nghỉ'}</span>}
+                {paidSet.has(l) && <span className="block text-[11px] font-semibold text-emerald-600">Đã thu</span>}
               </div>
             </li>
           ))}
@@ -101,6 +105,7 @@ export default function Statement() {
             <div key={r.sessionId} className="flex cursor-pointer pl-3 text-[13px] text-muted" data-testid="refund" onClick={() => setOpenSession(sessionOf(r.sessionId) ?? null)}><span className="flex-1">• Nghỉ {r.date.slice(8)}/{r.date.slice(5, 7)} · {r.label}</span><span className="tabular">−{fmt(-r.amount)}</span></div>
           ))}
           {st.paid > 0 && <div className="flex text-muted"><span className="flex-1">Đã nhận trong tháng</span><span className="tabular">−{fmt(st.paid)}</span></div>}
+          {settled && <div className="pl-3 text-[13px] text-emerald-600" data-testid="settled">✓ Đã thu đủ {settledText(settled)}, phiếu gửi phụ huynh chỉ ghi các buổi còn lại</div>}
           {monthPays.map((p) => (
             <button key={p.id} data-testid="pay-row" className="flex w-full items-center gap-1.5 pl-3 text-left text-[13px] text-primary" onClick={() => setEditPay(p)}>
               <span className="flex-1">• {p.date.slice(8)}/{p.date.slice(5, 7)} · {p.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span>

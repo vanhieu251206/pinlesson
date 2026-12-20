@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DB, Family, Session } from '@/data/types'
 import { emptyDB } from '@/data/store'
-import { balance, countText, makeupOwed, monthLines, monthsOwing, noticeReason, pctOf, policyOutcome, sessionCharge, statement } from '@/lib/billing'
+import { balance, countText, invoiceView, makeupOwed, monthLines, monthsOwing, noticeReason, pctOf, policyOutcome, sessionCharge, statement } from '@/lib/billing'
 
 const POL = { noticeHours: 12, lateChargePct: 50, makeupOnNotice: true }
 const fam = (o: Partial<Family> = {}): Family => ({ id: 'f', name: 'Nhà chị Lan', billing: 'per_session', monthlyFee: 0, policy: POL, createdAt: '2026-11-01', ...o })
@@ -227,5 +227,54 @@ describe('khoản phát sinh (in đề cương, mua đồ hộ)', () => {
     expect(next.charges.map((c) => c.id)).toEqual(['c2'])
     expect(next.families[0].carry).toBe(330000)
     expect(balance(next, next.families[0], '2027-01-10')).toBe(380000)
+  })
+})
+
+describe('thu theo đợt 2 tuần: phiếu không liệt kê lại buổi đã trả', () => {
+  const two = (a: number, b: number) => [{ studentId: 'a', present: true, fee: a }, { studentId: 'b', present: true, fee: b }]
+  const one = (id: string, fee: number) => [{ studentId: id, present: true, fee }]
+  const sessions = [
+    ses({ date: '2026-12-08', start: '18:30', attendees: two(190000, 110000) }),
+    ses({ date: '2026-12-11', start: '19:30', attendees: two(100000, 100000) }),
+    ses({ date: '2026-12-13', start: '11:30', attendees: two(120000, 110000) }),
+    ses({ date: '2026-12-15', start: '18:30', attendees: one('b', 120000) }),
+    ses({ date: '2026-12-18', start: '18:30', attendees: two(120000, 110000) }),
+    ses({ date: '2026-12-19', start: '12:30', attendees: one('a', 150000) }),
+  ]
+  const pay = (amount: number, date = '2026-12-16') => ({ id: 'p' + amount, familyId: 'f', date, amount, method: 'bank' as const })
+
+  it('đã trả 850k: chỉ còn 18/12 và 19/12, cần thu vẫn 380k', () => {
+    const st = statement(mk(sessions, [pay(850000)]), fam(), '2026-12')
+    const v = invoiceView(fam(), st)
+    expect(v.lines.map((l) => l.date)).toEqual(['2026-12-18', '2026-12-19'])
+    expect(v.settled?.amount).toBe(850000)
+    expect(v.settled?.lines).toHaveLength(4)
+    expect(v.charged).toBe(380000)
+    expect(v.paid).toBe(0)
+    expect(v.closing).toBe(380000)
+    expect(v.opening + v.charged - v.paid).toBe(st.closing)
+  })
+  it('trả lẻ không đủ 1 buổi: buổi đó vẫn liệt kê, phần dư ghi "đã nhận thêm"', () => {
+    const v = invoiceView(fam(), statement(mk(sessions, [pay(600000)]), fam(), '2026-12'))
+    expect(v.settled?.amount).toBe(500000)
+    expect(v.lines[0].date).toBe('2026-12-13')
+    expect(v.paid).toBe(100000)
+    expect(v.opening + v.charged - v.paid).toBe(630000)
+  })
+  it('còn nợ tháng trước: tiền trả trừ nợ cũ trước', () => {
+    const db = mk([ses({ date: '2026-11-20' }), ...sessions], [pay(1000000)])
+    const v = invoiceView(fam(), statement(db, fam(), '2026-12'))
+    expect(v.settled?.amount).toBe(850000) // 1.000k − 150k nợ cũ
+    expect(v.opening).toBe(150000)
+    expect(v.opening + v.charged - v.paid).toBe(380000)
+  })
+  it('chưa trả gì, đã trả đủ, hoặc thu trước: giữ nguyên phiếu', () => {
+    const st0 = statement(mk(sessions), fam(), '2026-12')
+    expect(invoiceView(fam(), st0)).toBe(st0)
+    const stAll = statement(mk(sessions, [pay(1230000)]), fam(), '2026-12')
+    expect(invoiceView(fam(), stAll)).toBe(stAll)
+    const adv = fam({ billing: 'advance' })
+    const stAdv = statement(mk(sessions, [pay(850000)]), adv, '2026-12', '2026-12-31')
+    expect(invoiceView(adv, stAdv)).toBe(stAdv)
   })
 })
